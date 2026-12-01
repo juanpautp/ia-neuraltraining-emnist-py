@@ -1,0 +1,21 @@
+# Datos y entornos
+data/
+.venv/
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend build
+frontend/dist/
+
+# Capturas de auditoría /jury
+.jury/
+
+# SO / editores
+.DS_Store
+.idea/
+.vscode/
+.jury_dl.log
