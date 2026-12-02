@@ -69,7 +69,7 @@
 .conf-slot { margin-top: var(--s-4); }
 .tag--ref { color: var(--ink-2); border-color: var(--grid-line); }
 .tag--live { color: var(--signal); border-color: var(--signal); }
-.dtable tr.is-live > th.model { box-shadow: inset 2px 0 0 var(--signal); }
+.dtable tr.is-live > * { background: var(--signal-wash); }
 .dtable--conf2 th, .dtable--conf2 td { padding: var(--s-2) var(--s-3); }
 .dtable--conf2 .pair { font-size: var(--fs-md); }
 .model { align-items: start; }
