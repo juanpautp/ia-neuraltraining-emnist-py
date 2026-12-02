@@ -213,3 +213,5 @@ El video de convergencia se abre desde un botón discreto en la cabecera del lab
 ## Licencia de los datos
 
 EMNIST © NIST (Cohen, Afshar, Tapson y van Schaik, 2017). El dataset no se versiona (`data/` está en `.gitignore`).
+
+mkdir -p data/nist && curl -L -C - --connect-timeout 15 -A "Mozilla/5.0" -o data/nist/gzip.zip "https://biometrics.nist.gov/cs_links/EMNIST/gzip.zip"
