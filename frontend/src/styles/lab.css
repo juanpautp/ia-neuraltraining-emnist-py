@@ -586,17 +586,11 @@
 .diag__sub.is-live { color: var(--ink); }
 .diag__plot { min-width: 0; }
 .chart { width: 100%; height: auto; overflow: visible; }
-.chart--diag { display: block; max-width: 100%; }
-.diag-host .ctip { max-width: min(26rem, 100%); }
-.live-pt { fill: var(--signal); stroke: var(--paper-raised); stroke-width: 1.5; }
-.live-pt.is-rescaled { fill: var(--paper-raised); stroke: var(--signal); stroke-width: 2.5; }
-.live-ring { fill: none; stroke: var(--signal); stroke-width: 1; }
-.live-lead { stroke: var(--signal); stroke-width: 1; }
-.live-tag { fill: var(--signal-wash); stroke: var(--signal); stroke-width: 1; }
-.live-tag.is-active { stroke: var(--rule); }
-.live-tag__text { font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-medium); fill: var(--ink); pointer-events: none; }
-.live-mark { outline: none; }
-.live-mark:focus-visible .live-pt { stroke: var(--rule); stroke-width: 3; }
+.chart--diag { display: block; max-width: 100%; cursor: crosshair; touch-action: pan-y; }
+.chart--diag:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ring-active { fill: none; stroke: var(--signal); stroke-width: 2; pointer-events: none; }
+.ring-hover { fill: none; stroke: var(--rule); stroke-width: 1; pointer-events: none; }
+.ax__hover { stroke: var(--rule); stroke-width: 1; shape-rendering: crispEdges; pointer-events: none; }
 .chart .ax__grid { stroke: var(--grid-line); stroke-width: 1; shape-rendering: crispEdges; }
 .chart .ax__cursor, .diag-legend .ax__cursor { stroke: var(--signal); stroke-width: 1; stroke-dasharray: 3 2; }
 .line { fill: none; stroke-width: 1.5; }
@@ -605,12 +599,12 @@
 .pt { stroke-width: 1.5; }
 .pt.s-raw { fill: var(--ink); stroke: var(--paper-raised); }
 .pt.s-pca { fill: var(--paper-raised); stroke: var(--c1); }
-.line.s-cos { stroke: var(--c2); stroke-dasharray: 1.5 2.5; }
+.line.s-cos { stroke: var(--c2); }
 .line.s-l1 { stroke: var(--c4); stroke-dasharray: 7 3 1.5 3; }
 .pt.s-cos { fill: var(--c2); stroke: var(--paper-raised); }
 .pt.s-l1 { fill: var(--paper-raised); stroke: var(--c4); }
-.pt.is-on { stroke: var(--signal); stroke-width: 2; }
-.diag-legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
+.line.is-live { stroke-width: 2.5; stroke-dasharray: .1 5; stroke-linecap: round; }
+.diag-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); margin-bottom: var(--s-4); }
 .diag-legend__item {
   display: inline-flex;
   align-items: center;
@@ -620,6 +614,49 @@
   color: var(--ink-2);
 }
 .diag-legend svg { overflow: visible; }
+
+/* selector de vista y modo ampliado (proyección en clase) */
+.diag-view__2 { display: none; }
+@media (max-width: 1199px) {
+  .diag-view__3 { display: none; }
+  .diag-view__2 { display: inline; }
+}
+@media (max-width: 767px) { .diag-view { display: none; } }
+.diag-grid.is-wide { grid-template-columns: minmax(0, 1fr); gap: var(--s-7); }
+.diag-grid.is-wide .diag:last-child { grid-column: auto; }
+.is-wide .diag__title { font-size: var(--fs-lg); }
+.is-wide .diag__sub { font-size: var(--fs-sm); }
+.is-wide .diag__now { font-size: var(--fs-xl); }
+.is-wide .chart .ax__label, .is-wide .chart .ax__title { font-size: var(--fs-sm); }
+.is-wide .chart .line { stroke-width: 2.25; }
+.is-wide .chart .line.is-live { stroke-width: 3.5; stroke-dasharray: .1 7; }
+
+/* tooltip del crosshair: fondo papel para que los colores de serie sigan leyéndose */
+.dtip {
+  position: absolute;
+  z-index: 5;
+  width: max-content;
+  max-width: min(23rem, 100%);
+  padding: var(--s-2) var(--s-3);
+  background: var(--paper-raised);
+  border: var(--border-strong);
+  border-radius: var(--radius);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+  pointer-events: none;
+}
+.diag-host.is-wide .dtip { max-width: min(30rem, 100%); font-size: var(--fs-sm); }
+.dtip__k { font-weight: var(--fw-medium); }
+.dtip__table { width: 100%; border-collapse: collapse; }
+.dtip__table th, .dtip__table td { padding: 2px var(--s-1) 2px var(--s-2); text-align: right; font-weight: var(--fw-regular); white-space: nowrap; }
+.dtip__table tr > :first-child { padding-left: 0; text-align: left; }
+.dtip__table thead th { color: var(--ink-3); border-bottom: var(--border); }
+.dtip__table .is-hot { background: var(--paper-sunken); color: var(--ink); font-weight: var(--fw-medium); }
+.dtip__run > * { border-top: var(--border); }
+.dtip__series { display: inline-flex; align-items: center; gap: var(--s-1); }
+.dtip__series svg { overflow: visible; }
+.dtip__table .dtip__meta td { padding: 0 0 2px; text-align: left; white-space: normal; max-width: 0; color: var(--ink-2); }
+.dtip__foot { margin-top: var(--s-1); max-width: 34ch; color: var(--ink-2); }
 
 /* ============================================================ video de convergencia (modal opcional) */
 .section-head__tools { align-self: center; }

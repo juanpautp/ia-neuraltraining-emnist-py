@@ -152,8 +152,10 @@
 
 ## 10. Diagnóstico no supervisado (FIG. 04)
 
-- Tres gráficas (codo, Silhouette, Davies-Bouldin) de **288px de alto**, dibujadas al ancho real de su columna: 3 por fila (≥1200px), 2+1 (768–1199px), 1 por fila (<768px).
-- Curvas precalculadas: líneas de 1.5px diferenciadas por color, trazo discontinuo y marcador.
-- Corridas **en vivo**: marcador `--signal` (forma de su variante; la activa con anillo) y rótulo `K=… (EN VIVO)` en caja `--signal-wash` con borde `--signal` y texto `--ink`. Tooltip mono con las métricas exactas; radio de captura 22px y foco por teclado.
-- El eje K se amplía para incluirlas; por encima de K=100 pasa a escala logarítmica, rotulada en el eje.
-- Codo con ajuste en N < n_train: inercia media por muestra × n_train, marcador **hueco** y valor precedido de `≈`; el tooltip indica la N medida.
+- Tres gráficas (codo, Silhouette, Davies-Bouldin) con **marco de 272px de alto**, dibujadas al ancho real de su columna. Selector de vista en la cabecera: **3 columnas** (≥1200px; 2+1 entre 768–1199px) o **1 por fila ampliada** (marco de 380px, rótulos `--fs-sm`, trazos más gruesos) para proyectar. Por debajo de 768px siempre 1 por fila y sin selector.
+- Curvas precalculadas: líneas de 1.5px diferenciadas por color y marcador (pca en trazos, L1 en trazo-punto). El **punteado redondo queda reservado a lo en vivo**.
+- Corridas **en vivo**: se unen a la serie de su variante, con **su mismo color y marcador**; todo tramo que toque un punto en vivo es **punteado redondo** (2.5px). Nada de rótulos fijos dentro de las gráficas.
+- **Anillo `--signal`** solo en la corrida activa (en vivo o precalculada).
+- **Crosshair sincronizado**: línea `--rule` de 1px en el K más cercano en las tres gráficas, anillos finos en sus puntos y un tooltip `--paper-raised` con borde `--rule`: tabla serie × (codo, Silhouette, D-B), columna de la gráfica señalada en `--paper-sunken`, y bajo cada corrida en vivo `EN VIVO · N=…`. Teclado: gráfica enfocable, `←` `→` `Home` `End` `Esc`.
+- El eje K se amplía para incluir las corridas en vivo; por encima de K=100 pasa a escala logarítmica, rotulada en el eje.
+- Codo con ajuste en N < n_train: inercia media por muestra × n_train, valor precedido de `≈`; el tooltip indica la N y la inercia medida.

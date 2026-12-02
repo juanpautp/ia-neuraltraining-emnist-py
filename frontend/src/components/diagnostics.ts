@@ -1,21 +1,27 @@
 /**
  * FIG. 04 — Diagnóstico no supervisado: codo (inercia 784D), Silhouette y Davies-Bouldin.
- * Las curvas son las corridas precalculadas; las corridas EN VIVO de la sesión se superponen en bermellón
- * y amplían el eje K (escala logarítmica cuando pasa de LOG_ABOVE).
+ * Las corridas EN VIVO de la sesión se unen a la serie de su variante con tramos punteados del mismo color y
+ * amplían el eje K (escala logarítmica cuando pasa de LOG_ABOVE). Un crosshair sincronizado en las tres
+ * gráficas muestra los valores exactos de cada serie en el K más cercano (DESIGN.md §10).
  */
 import type { Manifest, Metric, RunMetrics, Space } from "../data/types";
 import { runMetric } from "../data/loader";
 import { h, panelHead } from "../lib/dom";
-import { fixed, int, seconds } from "../lib/format";
-import { esc } from "../lib/charts";
+import { fixed, int } from "../lib/format";
 import { onSession, sessionRuns } from "../lib/session";
 import { state, subscribe } from "../lib/store";
+import { segmented, syncSegmented } from "./header";
 
-/** Alto de cada gráfica en px (DESIGN.md §10); el ancho es el real de su columna. */
-const H = 288;
+type View = "cols" | "wide";
+/** Geometría por vista, en px: `plot` es el alto del marco; el ancho es el real de la columna. */
+const GEOMETRY = {
+  cols: { plot: 272, l: 46, r: 14, t: 14, b: 34, charW: 7, r0: 4, ring: 10 },
+  wide: { plot: 380, l: 62, r: 20, t: 18, b: 44, charW: 8.6, r0: 5.5, ring: 14 },
+} as const;
 const LOG_ABOVE = 100;
-/** Radio de captura del puntero alrededor de un punto en vivo (44 px de diámetro). */
-const HIT = 22;
+const INSET = 12;
+/** Máximo de corridas en vivo de una misma serie y K listadas en el tooltip. */
+const TIP_RUNS = 3;
 
 type Metrics = Pick<RunMetrics, "inertia_784d" | "silhouette" | "davies_bouldin">;
 
@@ -25,39 +31,69 @@ interface LivePoint extends Metrics {
   space: Space;
   metric: Metric;
   n_fit: number;
-  n_iter: number;
-  converged: boolean;
-  fit_time_s: number;
   silhouette_sample_size: number;
   /** Es la corrida que muestran los demás paneles. */
   active: boolean;
 }
 
-interface Placed {
-  x: number;
-  y: number;
-  tip: string;
+interface Datum {
+  k: number;
+  m: Metrics;
+  /** null = corrida precalculada. */
+  live: LivePoint | null;
 }
 
 interface ChartDef {
   id: string;
   title: string;
+  short: string;
   hint: string;
   value: (m: Metrics) => number;
   fmt: (v: number) => string;
+  exact: (v: number) => string;
   scaleLabel: string;
   divisor: number;
   /** Métrica que crece con N (suma sobre las muestras): en vivo se reescala a n_train. */
   extensive?: boolean;
 }
 
+const DEFS: ChartDef[] = [
+  {
+    id: "d-elbow", title: "Método del codo", short: "Codo ×10⁶", hint: "Inercia 784D ×10⁶ · menor es mejor",
+    value: (m) => m.inertia_784d, fmt: (v) => fixed(v, 2), exact: (v) => fixed(v, 4), scaleLabel: "×10⁶", divisor: 1e6, extensive: true,
+  },
+  {
+    id: "d-sil", title: "Silhouette", short: "Silh.", hint: "Mayor es mejor · [−1, 1]",
+    value: (m) => m.silhouette, fmt: (v) => fixed(v, 3), exact: (v) => fixed(v, 4), scaleLabel: "", divisor: 1,
+  },
+  {
+    id: "d-db", title: "Davies-Bouldin", short: "D-B", hint: "Menor es mejor",
+    value: (m) => m.davies_bouldin, fmt: (v) => fixed(v, 2), exact: (v) => fixed(v, 3), scaleLabel: "", divisor: 1,
+  },
+];
+
 type Mark = "circle" | "square" | "diamond" | "triangle";
-const SERIES: { space: Space; metric: Metric; label: string; cls: string; mark: Mark }[] = [
+interface Series {
+  space: Space;
+  metric: Metric;
+  label: string;
+  cls: string;
+  mark: Mark;
+}
+const SERIES: Series[] = [
   { space: "raw_784d", metric: "euclidean", label: "raw · L2", cls: "s-raw", mark: "circle" },
   { space: "pca_50d", metric: "euclidean", label: "pca · L2", cls: "s-pca", mark: "square" },
   { space: "raw_784d", metric: "cosine", label: "raw · coseno", cls: "s-cos", mark: "diamond" },
   { space: "raw_784d", metric: "manhattan", label: "raw · L1", cls: "s-l1", mark: "triangle" },
 ];
+
+interface SeriesData {
+  s: Series;
+  base: Datum[];
+  live: Datum[];
+  /** Puntos por los que pasa la curva: precalculados y, en los K nuevos, la corrida en vivo (la activa o la última). */
+  path: Datum[];
+}
 
 function mark(m: Mark, x: number, y: number, r: number, cls: string): string {
   if (m === "circle") return `<circle cx="${x}" cy="${y}" r="${r}" class="${cls}"/>`;
@@ -66,7 +102,10 @@ function mark(m: Mark, x: number, y: number, r: number, cls: string): string {
   return `<path d="M${x} ${y - r * 1.3}L${x + r * 1.2} ${y + r * 0.8}L${x - r * 1.2} ${y + r * 0.8}Z" class="${cls}"/>`;
 }
 
-function niceTicks(lo: number, hi: number, n = 4): number[] {
+const swatch = (s: Series): string =>
+  `<svg width="28" height="14" aria-hidden="true"><line x1="0" x2="28" y1="7" y2="7" class="line ${s.cls}"/>${mark(s.mark, 14, 7, 4, `pt ${s.cls}`)}</svg>`;
+
+function niceTicks(lo: number, hi: number, n: number): number[] {
   const span = hi - lo || 1;
   const raw = span / n;
   const p = 10 ** Math.floor(Math.log10(raw));
@@ -78,9 +117,6 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
   return out;
 }
 
-const variantLabel = (space: Space, metric: Metric): string => SERIES.find((s) => s.space === space && s.metric === metric)?.label ?? `${space} · ${metric}`;
-const variantMark = (space: Space, metric: Metric): Mark => SERIES.find((s) => s.space === space && s.metric === metric)?.mark ?? "circle";
-
 /** Corridas K-Means en vivo de la sesión, más la activa si la sesión ya se limpió. La activa va al final (encima). */
 function livePoints(): LivePoint[] {
   const meta = state.live ? state.run?.meta : undefined;
@@ -90,60 +126,45 @@ function livePoints(): LivePoint[] {
     const mm = meta.metrics;
     points.push({
       id: meta.id, k: meta.k, space: meta.space, metric: state.run.metric, n_fit: meta.live?.n_fit ?? mm.n_fit ?? 0,
-      n_iter: mm.n_iter, converged: mm.converged, fit_time_s: mm.time_s, inertia_784d: mm.inertia_784d,
-      silhouette: mm.silhouette, silhouette_sample_size: mm.silhouette_sample_size, davies_bouldin: mm.davies_bouldin, active: true,
+      inertia_784d: mm.inertia_784d, silhouette: mm.silhouette, silhouette_sample_size: mm.silhouette_sample_size,
+      davies_bouldin: mm.davies_bouldin, active: true,
     });
   }
   return points.sort((a, b) => Number(a.active) - Number(b.active));
 }
 
-const isRescaled = (def: ChartDef, p: LivePoint, nTrain: number): boolean => !!def.extensive && p.n_fit > 0 && p.n_fit < nTrain;
-
-/** Valor que se grafica (ya dividido por la escala del eje). */
-const plotted = (def: ChartDef, p: LivePoint, nTrain: number): number =>
-  (def.value(p) * (isRescaled(def, p, nTrain) ? nTrain / p.n_fit : 1)) / def.divisor;
-
-function liveTip(p: LivePoint, nTrain: number): string {
-  const measured = fixed(p.inertia_784d / 1e6, 4);
-  const inertia =
-    p.n_fit < nTrain
-      ? `Inercia 784D ≈ ${fixed((p.inertia_784d * (nTrain / p.n_fit)) / 1e6, 4)} ×10⁶ (reescalada a N=${int(nTrain)})\nMedida ${measured} ×10⁶ · N=${int(p.n_fit)} · escala diferente`
-      : `Inercia 784D ${measured} ×10⁶ · N=${int(p.n_fit)}`;
-  return [
-    `K=${p.k} · EN VIVO${p.active ? " · activa" : ""}`,
-    `${variantLabel(p.space, p.metric)} · ${p.n_iter} iter · ${p.converged ? "convergió" : "sin converger"} · ${seconds(p.fit_time_s)}`,
-    inertia,
-    `Silhouette ${fixed(p.silhouette, 4)} (muestra ${int(p.silhouette_sample_size)})`,
-    `Davies-Bouldin ${fixed(p.davies_bouldin, 3)}`,
-  ].join("\n");
+function seriesData(manifest: Manifest, live: LivePoint[]): SeriesData[] {
+  return SERIES.map((s) => {
+    const base: Datum[] = manifest.config.ks
+      .map((k) => manifest.runs.find((r) => r.space === s.space && r.k === k && runMetric(r) === s.metric))
+      .filter((r): r is NonNullable<typeof r> => !!r)
+      .map((r) => ({ k: r.k, m: r.metrics, live: null }));
+    const mine: Datum[] = live.filter((p) => p.space === s.space && p.metric === s.metric).map((p) => ({ k: p.k, m: p, live: p }));
+    const byK = new Map<number, Datum>(base.map((d) => [d.k, d]));
+    for (const d of mine) if (!base.some((b) => b.k === d.k)) byK.set(d.k, d);
+    return { s, base, live: mine, path: [...byK.values()].sort((a, b) => a.k - b.k) };
+  }).filter((d) => d.base.length || d.live.length);
 }
 
-type Box = [number, number, number, number];
-const hits = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-const around = (x: number, y: number, r: number): Box => [x - r, y - r, r * 2, r * 2];
+const isRescaled = (def: ChartDef, d: Datum, nTrain: number): boolean => !!def.extensive && !!d.live && d.live.n_fit > 0 && d.live.n_fit < nTrain;
 
-/** Primera posición libre para la etiqueta de un punto: alrededor y, si hace falta, cada vez más lejos. */
-function placeLabel(x: number, y: number, w: number, h: number, bounds: Box, obstacles: Box[]): Box | null {
-  const cands: [number, number][] = [];
-  for (const d of [10, 30, 50, 72]) {
-    cands.push([x - w / 2, y - d - h], [x - w / 2, y + d], [x + d, y - h / 2], [x - d - w, y - h / 2]);
-    cands.push([x + 6, y - d - h], [x - w - 6, y - d - h], [x + 6, y + d], [x - w - 6, y + d]);
-  }
-  for (const [cx, cy] of cands) {
-    const box: Box = [cx, cy, w, h];
-    if (cx < bounds[0] || cy < bounds[1] || cx + w > bounds[0] + bounds[2] || cy + h > bounds[1] + bounds[3]) continue;
-    if (!obstacles.some((o) => hits(box, o))) return box;
-  }
-  return null;
+/** Valor que se grafica (ya dividido por la escala del eje). */
+const plotted = (def: ChartDef, d: Datum, nTrain: number): number =>
+  (def.value(d.m) * (isRescaled(def, d, nTrain) ? nTrain / (d.live as LivePoint).n_fit : 1)) / def.divisor;
+
+/** El punto que lleva el anillo: la corrida en vivo activa o, sin ella, la precalculada seleccionada. */
+function isActive(s: Series, d: Datum): boolean {
+  if (state.live) return !!d.live?.active;
+  return !d.live && d.k === state.k && s.space === state.space && s.metric === state.metric;
 }
 
 /** Ticks de K: todos llevan marca; las etiquetas se ponen por prioridad sin pisarse. */
-function kLabels(kks: number[], priority: number[], sx: (k: number) => number): Set<number> {
+function kLabels(kks: number[], priority: number[], sx: (k: number) => number, charW: number): Set<number> {
   const taken: [number, number][] = [];
   const out = new Set<number>();
   for (const kk of [...priority, ...kks]) {
     if (out.has(kk) || !kks.includes(kk)) continue;
-    const half = (String(kk).length * 7 + 4) / 2;
+    const half = (String(kk).length * charW + 4) / 2;
     const x = sx(kk);
     if (taken.some(([a, b]) => x + half > a && x - half < b)) continue;
     taken.push([x - half, x + half]);
@@ -152,129 +173,109 @@ function kLabels(kks: number[], priority: number[], sx: (k: number) => number): 
   return out;
 }
 
-function plot(def: ChartDef, manifest: Manifest, live: LivePoint[], W: number): { svg: string; placed: Placed[] } {
-  const m = { l: 46, r: 12, t: 24, b: 34 };
-  const iw = W - m.l - m.r;
-  const ih = H - m.t - m.b;
-  const inset = 10;
-  const { k, space, metric } = state;
-  const ks = manifest.config.ks;
-  const nTrain = manifest.n_train;
-  const liveKs = live.map((p) => p.k);
-  const lo = Math.min(ks[0], ...liveKs);
-  const hi = Math.max(ks[ks.length - 1], ...liveKs);
+interface Geo {
+  sx: (k: number) => number;
+  top: number;
+  bottom: number;
+  /** Posiciones de todos los puntos de cada K (para los anillos del crosshair). */
+  at: Map<number, [number, number][]>;
+}
+
+function plot(def: ChartDef, data: SeriesData[], allKs: number[], nTrain: number, W: number, view: View): { svg: string; geo: Geo } {
+  const g0 = GEOMETRY[view];
+  const H = g0.t + g0.plot + g0.b;
+  const iw = W - g0.l - g0.r;
+  const ih = g0.plot;
+  const lo = allKs[0];
+  const hi = allKs[allKs.length - 1];
   const log = hi > LOG_ABOVE;
   const tx = log ? Math.log : (v: number) => v;
-  const sx = (kk: number) => m.l + inset + ((tx(kk) - tx(lo)) / (tx(hi) - tx(lo))) * (iw - inset * 2);
-  const vals = manifest.runs.map((r) => def.value(r.metrics) / def.divisor).concat(live.map((p) => plotted(def, p, nTrain)));
-  const ticks = niceTicks(Math.min(...vals), Math.max(...vals), 5);
+  const sx = (kk: number) => g0.l + INSET + ((tx(kk) - tx(lo)) / (tx(hi) - tx(lo))) * (iw - INSET * 2);
+  const vals = data.flatMap((sd) => [...sd.base, ...sd.live].map((d) => plotted(def, d, nTrain)));
+  const ticks = niceTicks(Math.min(...vals), Math.max(...vals), view === "wide" ? 7 : 6);
   const y0 = ticks[0];
   const y1 = ticks[ticks.length - 1];
-  const sy = (v: number) => m.t + (1 - (v - y0) / (y1 - y0)) * ih;
+  const sy = (v: number) => g0.t + (1 - (v - y0) / (y1 - y0)) * ih;
+  const xy = (d: Datum): [number, number] => [+sx(d.k).toFixed(1), +sy(plotted(def, d, nTrain)).toFixed(1)];
 
   let g = "";
   for (const t of ticks) {
-    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(t)}" y2="${sy(t)}" class="ax__grid"/>`;
-    g += `<text x="${m.l - 6}" y="${sy(t) + 3.5}" text-anchor="end" class="ax__label">${def.fmt(t)}</text>`;
+    g += `<line x1="${g0.l}" x2="${W - g0.r}" y1="${sy(t)}" y2="${sy(t)}" class="ax__grid"/>`;
+    g += `<text x="${g0.l - 6}" y="${sy(t) + 4}" text-anchor="end" class="ax__label">${def.fmt(t)}</text>`;
   }
-  const allKs = [...new Set([...ks, ...liveKs])].sort((a, b) => a - b);
-  const labelled = kLabels(allKs, [k, ...[...live].reverse().map((p) => p.k), lo, hi], sx);
+  const liveKs = data.flatMap((sd) => sd.live.map((d) => d.k));
+  const labelled = kLabels(allKs, [state.k, ...[...liveKs].reverse(), lo, hi], sx, g0.charW);
   for (const kk of allKs) {
-    g += `<line x1="${sx(kk)}" x2="${sx(kk)}" y1="${m.t + ih}" y2="${m.t + ih + 4}" class="ax__tick"/>`;
-    if (labelled.has(kk)) g += `<text x="${sx(kk)}" y="${m.t + ih + 16}" text-anchor="middle" class="ax__label${kk === k ? " is-current" : ""}">${kk}</text>`;
+    g += `<line x1="${sx(kk)}" x2="${sx(kk)}" y1="${g0.t + ih}" y2="${g0.t + ih + 4}" class="ax__tick"/>`;
+    if (labelled.has(kk)) g += `<text x="${sx(kk)}" y="${g0.t + ih + 18}" text-anchor="middle" class="ax__label${kk === state.k ? " is-current" : ""}">${kk}</text>`;
   }
-  if (k >= lo && k <= hi) g += `<line x1="${sx(k)}" x2="${sx(k)}" y1="${m.t}" y2="${m.t + ih}" class="ax__cursor"/>`;
-  g += `<rect x="${m.l + 0.5}" y="${m.t + 0.5}" width="${iw - 1}" height="${ih - 1}" class="ax__frame"/>`;
-  g += `<text x="${W - m.r}" y="${H - 4}" text-anchor="end" class="ax__title">${log ? "K · ESCALA LOG" : "K"}</text>`;
+  if (state.k >= lo && state.k <= hi) g += `<line x1="${sx(state.k)}" x2="${sx(state.k)}" y1="${g0.t}" y2="${g0.t + ih}" class="ax__cursor"/>`;
+  g += `<line y1="${g0.t}" y2="${g0.t + ih}" class="ax__hover" visibility="hidden"/>`;
+  g += `<rect x="${g0.l + 0.5}" y="${g0.t + 0.5}" width="${iw - 1}" height="${ih - 1}" class="ax__frame"/>`;
+  g += `<text x="${W - g0.r}" y="${H - 4}" text-anchor="end" class="ax__title">${log ? "K · ESCALA LOG" : "K"}</text>`;
 
-  const obstacles: Box[] = [];
-  for (const s of SERIES) {
-    const pts = ks
-      .map((kk) => manifest.runs.find((r) => r.space === s.space && r.k === kk && runMetric(r) === s.metric))
-      .filter((r): r is NonNullable<typeof r> => !!r)
-      .map((r) => ({ k: r.k, v: def.value(r.metrics) / def.divisor }));
-    const d = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.k).toFixed(1)} ${sy(p.v).toFixed(1)}`).join("");
-    g += `<path d="${d}" class="line ${s.cls}"/>`;
-    for (const p of pts) {
-      const on = !state.live && p.k === k && s.space === space && s.metric === metric;
-      g += mark(s.mark, sx(p.k), sy(p.v), on ? 5.5 : 4, `pt ${s.cls}${on ? " is-on" : ""}`);
-      obstacles.push(around(sx(p.k), sy(p.v), 5));
+  // curvas: sólidas entre precalculados; punteadas (mismo color) en todo tramo que toque una corrida en vivo
+  for (const { s, path } of data) {
+    let d = "";
+    let dotted = false;
+    const flush = () => {
+      if (d) g += `<path d="${d}" class="line ${s.cls}${dotted ? " is-live" : ""}"/>`;
+      d = "";
+    };
+    for (let i = 1; i < path.length; i++) {
+      const isDotted = !!(path[i - 1].live || path[i].live);
+      if (isDotted !== dotted) flush();
+      dotted = isDotted;
+      if (!d) d = `M${xy(path[i - 1]).join(" ")}`;
+      d += `L${xy(path[i]).join(" ")}`;
+    }
+    flush();
+  }
+
+  const at = new Map<number, [number, number][]>();
+  let rings = "";
+  for (const { s, base, live } of data) {
+    for (const d of [...base, ...live]) {
+      const [x, y] = xy(d);
+      at.set(d.k, [...(at.get(d.k) ?? []), [x, y]]);
+      g += mark(s.mark, x, y, d.live ? g0.r0 + 0.75 : g0.r0, `pt ${s.cls}${d.live ? " is-live" : ""}`);
+      if (isActive(s, d)) rings += `<circle cx="${x}" cy="${y}" r="${g0.ring}" class="ring-active"/>`;
     }
   }
 
-  const spots = live.map((p) => ({ p, x: sx(p.k), y: sy(plotted(def, p, nTrain)) }));
-  const markers = spots.map((s) => around(s.x, s.y, s.p.active ? 11 : 7));
-  // etiquetas: primero la activa y luego las más recientes; si no hay hueco queda el tooltip
-  const bounds: Box = [m.l + 2, m.t + 2, iw - 4, ih - 4];
-  const done: { k: number; x: number; y: number }[] = [];
-  const boxes: Box[] = [];
-  let tags = "";
-  for (const s of [...spots].reverse()) {
-    if (done.some((d) => d.k === s.p.k && Math.hypot(d.x - s.x, d.y - s.y) < 14)) continue;
-    const text = `K=${s.p.k} (EN VIVO)`;
-    const w = text.length * 6.7 + 10;
-    const box = placeLabel(s.x, s.y, w, 18, bounds, [...boxes, ...markers, ...obstacles]) ?? placeLabel(s.x, s.y, w, 18, bounds, [...boxes, ...markers]);
-    if (!box) continue;
-    boxes.push(box);
-    done.push({ k: s.p.k, x: s.x, y: s.y });
-    const ax = Math.min(Math.max(s.x, box[0]), box[0] + box[2]);
-    const ay = Math.min(Math.max(s.y, box[1]), box[1] + box[3]);
-    tags += `<line x1="${s.x}" y1="${s.y}" x2="${ax}" y2="${ay}" class="live-lead"/>`;
-    tags += `<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" class="live-tag${s.p.active ? " is-active" : ""}"/>`;
-    tags += `<text x="${box[0] + box[2] / 2}" y="${box[1] + 13}" text-anchor="middle" class="live-tag__text">${text}</text>`;
-  }
-
-  const placed: Placed[] = [];
-  let dots = "";
-  spots.forEach((s, i) => {
-    const here = spots.filter((o) => Math.hypot(o.x - s.x, o.y - s.y) < 6).reverse();
-    const tip = here.slice(0, 3).map((o) => liveTip(o.p, nTrain)).join("\n\n") + (here.length > 3 ? `\n\n+ ${here.length - 3} corridas en este punto` : "");
-    placed.push({ x: s.x, y: s.y, tip });
-    const cls = `live-pt${isRescaled(def, s.p, nTrain) ? " is-rescaled" : ""}`;
-    dots += `<g class="live-mark" data-i="${i}" tabindex="0" role="img" aria-label="${esc(liveTip(s.p, nTrain).replace(/\n/g, ". "))}">`;
-    if (s.p.active) dots += `<circle cx="${s.x}" cy="${s.y}" r="11" class="live-ring"/>`;
-    dots += `${mark(variantMark(s.p.space, s.p.metric), s.x, s.y, s.p.active ? 6.5 : 5, cls)}</g>`;
-  });
-
-  const role = live.length ? "group" : "img";
-  const svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart chart--diag" role="${role}" aria-labelledby="${def.id}-t">${g}${tags}${dots}</svg>`;
-  return { svg, placed };
+  const svg =
+    `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="chart chart--diag" role="group" tabindex="0" data-chart="${def.id}" ` +
+    `aria-label="${def.title} por K. Flechas izquierda y derecha para recorrer los valores.">${g}${rings}<g class="hover-dots"></g></svg>`;
+  return { svg, geo: { sx, top: g0.t, bottom: g0.t + ih, at } };
 }
 
 /** Tabla alternativa para lectores de pantalla. */
-function table(def: ChartDef, manifest: Manifest, live: LivePoint[]): string {
-  const ks = manifest.config.ks;
-  const rows = SERIES.map((s) => {
-    const cells = ks.map((kk) => manifest.runs.find((r) => r.space === s.space && r.k === kk && runMetric(r) === s.metric));
-    return cells.some(Boolean) ? `<tr><th scope="row">${s.label}</th>${cells.map((r) => `<td>${r ? def.fmt(def.value(r.metrics) / def.divisor) : "—"}</td>`).join("")}</tr>` : "";
-  }).join("");
-  const liveRows = live
-    .map((p) => `<tr><th scope="row">K=${p.k} · ${variantLabel(p.space, p.metric)}</th><td>${def.fmt(plotted(def, p, manifest.n_train))}${isRescaled(def, p, manifest.n_train) ? ` (reescalada desde N=${p.n_fit})` : ""}</td></tr>`)
+function table(def: ChartDef, data: SeriesData[], ks: number[], nTrain: number): string {
+  const rows = data
+    .map(({ s, base }) => `<tr><th scope="row">${s.label}</th>${ks.map((k) => `<td>${base.filter((d) => d.k === k).map((d) => def.fmt(plotted(def, d, nTrain))).join("") || "—"}</td>`).join("")}</tr>`)
+    .join("");
+  const liveRows = data
+    .flatMap(({ s, live }) => live.map((d) => `<tr><th scope="row">K=${d.k} · ${s.label}</th><td>${def.fmt(plotted(def, d, nTrain))}${isRescaled(def, d, nTrain) ? ` (reescalada desde N=${d.live?.n_fit})` : ""}</td></tr>`))
     .join("");
   // un <table> ignora el ancho de .sr-only y desbordaría en móvil: se oculta el contenedor
   return (
-    `<div class="sr-only"><table><caption>${def.title} por K</caption><thead><tr><th>Espacio</th>${ks.map((kk) => `<th>K=${kk}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>` +
-    (live.length ? `<table><caption>${def.title}: corridas en vivo</caption><tbody>${liveRows}</tbody></table>` : "") +
+    `<div class="sr-only"><table><caption>${def.title} por K</caption><thead><tr><th>Serie</th>${ks.map((k) => `<th>K=${k}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>` +
+    (liveRows ? `<table><caption>${def.title}: corridas en vivo</caption><tbody>${liveRows}</tbody></table>` : "") +
     "</div>"
   );
 }
 
-function figure(def: ChartDef, manifest: Manifest, live: LivePoint[]): { el: HTMLElement; body: HTMLElement } {
-  const { k, space, metric } = state;
-  const nTrain = manifest.n_train;
-  const active = live.find((p) => p.active);
-  const cur = manifest.runs.find((r) => r.space === space && r.k === k && runMetric(r) === metric);
+function figure(def: ChartDef, data: SeriesData[], nTrain: number): { el: HTMLElement; body: HTMLElement } {
+  const current = data.flatMap((sd) => [...sd.base, ...sd.live].filter((d) => isActive(sd.s, d)).map((d) => ({ s: sd.s, d })))[0];
   let now = "—";
-  let sub = `K=${k} · ${variantLabel(space, metric)}`;
-  if (active) {
-    const rescaled = isRescaled(def, active, nTrain);
-    now = `${rescaled ? "≈ " : ""}${def.fmt(plotted(def, active, nTrain))}`;
-    sub = rescaled
-      ? `En vivo · medida ${fixed(active.inertia_784d / def.divisor, 2)} ${def.scaleLabel} en N=${int(active.n_fit)}`
-      : `En vivo · K=${k} · N=${int(active.n_fit)}`;
-  } else if (cur) {
-    now = def.fmt(def.value(cur.metrics) / def.divisor);
-    sub = `Precalculada · ${sub}`;
+  let sub = `K=${state.k}`;
+  if (current) {
+    const { s, d } = current;
+    const rescaled = isRescaled(def, d, nTrain);
+    now = `${rescaled ? "≈ " : ""}${def.fmt(plotted(def, d, nTrain))}`;
+    if (!d.live) sub = `Precalculada · K=${d.k} · ${s.label}`;
+    else if (rescaled) sub = `En vivo · medida ${fixed(def.value(d.m) / def.divisor, 2)} ${def.scaleLabel} en N=${int(d.live.n_fit)}`;
+    else sub = `En vivo · K=${d.k} · ${s.label} · N=${int(d.live.n_fit)}`;
   }
   const body = h("div", { class: "diag__plot" });
   const el = h(
@@ -286,58 +287,96 @@ function figure(def: ChartDef, manifest: Manifest, live: LivePoint[]): { el: HTM
       h("span", { class: "diag__title", id: `${def.id}-t`, text: def.title }),
       h("span", { class: "diag__hint label", text: def.hint }),
       h("span", { class: "diag__now num" }, now, def.scaleLabel && now !== "—" ? h("span", { class: "diag__unit", text: ` ${def.scaleLabel}` }) : null),
-      h("span", { class: `diag__sub num${active ? " is-live" : ""}`, text: sub }),
+      h("span", { class: `diag__sub num${current?.d.live ? " is-live" : ""}`, text: sub }),
     ),
     body,
   );
   return { el, body };
 }
 
-export function mountDiagnostics(slot: HTMLElement, manifest: Manifest): void {
-  const defs: ChartDef[] = [
-    {
-      id: "d-elbow",
-      title: "Método del codo",
-      hint: "Inercia 784D ×10⁶ · menor es mejor",
-      value: (mm) => mm.inertia_784d,
-      fmt: (v) => fixed(v, 2),
-      scaleLabel: "×10⁶",
-      divisor: 1e6,
-      extensive: true,
-    },
-    {
-      id: "d-sil",
-      title: "Silhouette",
-      hint: "Mayor es mejor · [−1, 1]",
-      value: (mm) => mm.silhouette,
-      fmt: (v) => fixed(v, 3),
-      scaleLabel: "",
-      divisor: 1,
-    },
-    {
-      id: "d-db",
-      title: "Davies-Bouldin",
-      hint: "Menor es mejor",
-      value: (mm) => mm.davies_bouldin,
-      fmt: (v) => fixed(v, 2),
-      scaleLabel: "",
-      divisor: 1,
-    },
+/** Contenido del tooltip: una fila por corrida en ese K, con las tres métricas; la gráfica señalada va resaltada. */
+function tipContent(k: number, hot: string, data: SeriesData[], nTrain: number): Node[] {
+  const hotCls = (def: ChartDef) => (def.id === hot ? "is-hot" : "");
+  const rows: HTMLElement[] = [];
+  const missing: string[] = [];
+  let anyBase = false;
+  let anyRescaled = false;
+  for (const { s, base, live } of data) {
+    const pre = base.filter((d) => d.k === k);
+    const lives = live.filter((d) => d.k === k).reverse();
+    if (!pre.length && !lives.length) {
+      missing.push(s.label);
+      continue;
+    }
+    anyBase ||= pre.length > 0;
+    anyRescaled ||= lives.some((d) => d.live && d.live.n_fit < nTrain);
+    for (const d of [...pre, ...lives.slice(0, TIP_RUNS)]) {
+      rows.push(
+        h(
+          "tr",
+          { class: d.live ? "dtip__run is-live" : "dtip__run" },
+          h("th", { scope: "row" }, h("span", { class: "dtip__series", html: `${swatch(s)}${s.label}` })),
+          ...DEFS.map((def) => h("td", { class: hotCls(def), text: `${isRescaled(def, d, nTrain) ? "≈ " : ""}${def.exact(plotted(def, d, nTrain))}` })),
+        ),
+      );
+      if (!d.live) continue;
+      const p = d.live;
+      const notes = [`EN VIVO${p.active ? " · activa" : ""} · N=${int(p.n_fit)}`];
+      if (p.n_fit < nTrain) notes.push(`codo medido ${fixed(p.inertia_784d / 1e6, 4)}`);
+      if (p.silhouette_sample_size < Math.min(10000, p.n_fit)) notes.push(`silh. sobre ${int(p.silhouette_sample_size)}`);
+      rows.push(h("tr", { class: "dtip__meta" }, h("td", { colspan: 4, text: notes.join(" · ") })));
+    }
+    if (lives.length > TIP_RUNS) rows.push(h("tr", { class: "dtip__meta" }, h("td", { colspan: 4, text: `+ ${lives.length - TIP_RUNS} corridas más de ${s.label} en este K` })));
+  }
+  const foot = [anyRescaled ? `≈ codo reescalado a N=${int(nTrain)}.` : "", anyBase ? `Sin marca: precalculada, N=${int(nTrain)}.` : "", missing.length ? `Sin corrida en este K: ${missing.join(", ")}.` : ""].filter(Boolean).join(" ");
+  return [
+    h("p", { class: "dtip__k", text: `K = ${k}` }),
+    h(
+      "table",
+      { class: "dtip__table" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Serie" }), ...DEFS.map((def) => h("th", { scope: "col", class: hotCls(def), text: def.short })))),
+      h("tbody", {}, ...rows),
+    ),
+    h("p", { class: "dtip__foot", text: foot }),
   ];
+}
+
+export function mountDiagnostics(slot: HTMLElement, manifest: Manifest): void {
+  const nTrain = manifest.n_train;
   const charts = h("div", { class: "diag-grid" });
-  const tip = h("div", { class: "ctip", role: "tooltip", hidden: true });
-  const host = h("div", { class: "diag-host" }, charts, tip);
+  const tip = h("div", { class: "dtip num", role: "tooltip", hidden: true });
+  const announce = h("p", { class: "sr-only", "aria-live": "polite" });
+  const host = h("div", { class: "diag-host" }, charts, tip, announce);
   const legend = h("div", { class: "diag-legend" });
-  const legendItem = (icon: string, text: string, width = 28) => `<span class="diag-legend__item"><svg width="${width}" height="14" aria-hidden="true">${icon}</svg>${text}</span>`;
+  const roomy = window.matchMedia("(min-width: 768px)");
+  let view: View = "cols";
+  const viewSeg = segmented<View>(
+    "Vista de las gráficas",
+    [
+      { value: "cols", label: "Columnas", html: `<span class="diag-view__3">3 columnas</span><span class="diag-view__2">Rejilla 2+1</span>`, title: "Las tres gráficas a la vez" },
+      { value: "wide", label: "1 por fila, ampliada", html: "1 por fila · ampliada", title: "Gráficas grandes para proyectar" },
+    ],
+    view,
+    (v) => {
+      view = v;
+      syncSegmented(viewSeg, v);
+      render();
+    },
+  );
+  // con html, `segmented` usaría el aria-label fijo; aquí el texto visible ya nombra la opción
+  for (const b of viewSeg.querySelectorAll("button")) b.removeAttribute("aria-label");
+  viewSeg.classList.add("seg--sm", "diag-view");
+
   const liveNote = h("p", { class: "panel__note panel__note--tech", hidden: true });
   liveNote.append(
     h("strong", { text: "Corridas en vivo. " }),
-    `La inercia es una suma sobre las muestras: si el ajuste usó N < ${int(manifest.n_train)}, el codo grafica (marcador hueco) la inercia media por muestra × ${int(manifest.n_train)}. Es una estimación: con pocas muestras por clúster tiende a salir algo baja. Silhouette y Davies-Bouldin se grafican tal como se midieron, sobre la muestra de cada corrida.`,
+    `Cada una se une a la serie de su variante con un tramo punteado del mismo color (las líneas unen mediciones; no interpolan otros K) y el anillo bermellón marca la corrida activa. La inercia es una suma sobre las muestras: si el ajuste usó N < ${int(nTrain)}, el codo grafica la inercia media por muestra × ${int(nTrain)} (≈). Es una estimación: con pocas muestras por clúster tiende a salir algo baja. Silhouette y Davies-Bouldin se grafican tal como se midieron.`,
   );
   const panel = h(
     "section",
     { class: "panel panel--diag", "data-component": "diagnostics", "aria-labelledby": "fig4-title" },
-    panelHead("FIG. 04", "Diagnóstico no supervisado", "fig4-title", legend),
+    panelHead("FIG. 04", "Diagnóstico no supervisado", "fig4-title", viewSeg),
+    legend,
     host,
     h(
       "p",
@@ -349,76 +388,142 @@ export function mountDiagnostics(slot: HTMLElement, manifest: Manifest): void {
   );
   slot.append(panel);
 
-  let placed: Placed[][] = [];
-  let lastW = 0;
-  const render = (): void => {
-    const live = livePoints();
+  let data: SeriesData[] = [];
+  let allKs: number[] = [];
+  let geos: Geo[] = [];
+  let hoverK: number | null = null;
+  const svgs = () => [...charts.querySelectorAll<SVGSVGElement>(".chart--diag")];
+
+  const clearHover = (): void => {
+    hoverK = null;
     tip.hidden = true;
-    legend.innerHTML =
-      SERIES.filter((se) => manifest.runs.some((r) => r.space === se.space && runMetric(r) === se.metric))
-        .map((se) => legendItem(`<line x1="0" x2="28" y1="7" y2="7" class="line ${se.cls}"/>${mark(se.mark, 14, 7, 4, `pt ${se.cls}`)}`, se.label))
-        .join("") +
-      legendItem(`<line x1="7" x2="7" y1="0" y2="14" class="ax__cursor"/>`, "K actual", 14) +
-      (live.length ? legendItem(mark("circle", 7, 7, 5, "live-pt"), "en vivo", 14) : "") +
-      (live.some((p) => p.n_fit < manifest.n_train) ? legendItem(mark("circle", 7, 7, 5, "live-pt is-rescaled"), "codo reescalado", 14) : "");
-    liveNote.hidden = !live.length;
-    const figs = defs.map((d) => figure(d, manifest, live));
-    charts.replaceChildren(...figs.map((f) => f.el));
-    // el ancho se mide ya insertadas las columnas; con la vista oculta mide 0 y el ResizeObserver repinta al mostrarla
-    placed = figs.map((f, i) => {
-      const width = Math.floor(f.body.clientWidth) || 360;
-      const out = plot(defs[i], manifest, live, width);
-      f.body.innerHTML = out.svg + table(defs[i], manifest, live);
-      return out.placed;
-    });
+    for (const svg of svgs()) {
+      svg.querySelector(".ax__hover")?.setAttribute("visibility", "hidden");
+      svg.querySelector(".hover-dots")?.replaceChildren();
+    }
   };
 
-  const showTip = (p: Placed, svg: Element): void => {
-    tip.textContent = p.tip;
+  /** Línea guía en el mismo K en las tres gráficas y tooltip junto a la gráfica señalada. */
+  const setHover = (k: number, index: number, pointerY?: number): void => {
+    const list = svgs();
+    list.forEach((svg, i) => {
+      const geo = geos[i];
+      const line = svg.querySelector(".ax__hover");
+      const x = String(geo.sx(k));
+      line?.setAttribute("x1", x);
+      line?.setAttribute("x2", x);
+      line?.setAttribute("visibility", "visible");
+      const dots = svg.querySelector(".hover-dots");
+      if (dots) dots.innerHTML = (geo.at.get(k) ?? []).map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${GEOMETRY[view].r0 + 3.5}" class="ring-hover"/>`).join("");
+    });
+    const svg = list[index];
+    if (!svg) return;
+    if (k !== hoverK || tip.dataset.chart !== DEFS[index].id) {
+      tip.replaceChildren(...tipContent(k, DEFS[index].id, data, nTrain));
+      tip.dataset.chart = DEFS[index].id;
+    }
+    hoverK = k;
     tip.hidden = false;
+    const geo = geos[index];
     const box = host.getBoundingClientRect();
     const r = svg.getBoundingClientRect();
-    const x = r.left - box.left + p.x;
-    const y = r.top - box.top + p.y;
-    const left = x + 16 + tip.offsetWidth <= box.width ? x + 16 : x - 16 - tip.offsetWidth;
-    tip.style.left = `${Math.min(Math.max(0, left), Math.max(0, box.width - tip.offsetWidth))}px`;
-    tip.style.top = `${y - tip.offsetHeight - 12 >= -r.top + box.top ? y - tip.offsetHeight - 12 : y + 16}px`;
+    const x = r.left - box.left + geo.sx(k);
+    const gap = 16;
+    const fitsRight = x + gap + tip.offsetWidth <= box.width;
+    const fitsLeft = x - gap - tip.offsetWidth >= 0;
+    const frameTop = r.top - box.top + geo.top;
+    const frameBottom = r.top - box.top + geo.bottom;
+    if (fitsRight || fitsLeft) {
+      // acompaña al puntero en vertical (así no queda bajo la cabecera fija al proyectar)
+      const y = pointerY === undefined ? frameTop : Math.min(Math.max(pointerY - box.top - tip.offsetHeight / 2, frameTop), Math.max(frameTop, frameBottom - tip.offsetHeight));
+      tip.style.left = `${fitsRight ? x + gap : x - gap - tip.offsetWidth}px`;
+      tip.style.top = `${y}px`;
+    } else {
+      // pantalla estrecha: fuera del marco (debajo, o encima si no cabe en la ventana) para no tapar la curva
+      const below = frameBottom + 28;
+      const above = r.top - box.top - tip.offsetHeight;
+      const overflows = box.top + below + tip.offsetHeight > window.innerHeight && box.top + above > 0;
+      tip.style.left = `${Math.max(0, (box.width - tip.offsetWidth) / 2)}px`;
+      tip.style.top = `${overflows ? above : below}px`;
+    }
   };
-  const chartIndex = (svg: Element): number => [...charts.querySelectorAll(".chart--diag")].indexOf(svg);
-  /** El punto en vivo más cercano al puntero dentro del radio de captura. */
+
+  const nearestK = (index: number, px: number): number =>
+    allKs.reduce((best, k) => (Math.abs(geos[index].sx(k) - px) < Math.abs(geos[index].sx(best) - px) ? k : best), allKs[0]);
+
   const onPointer = (e: PointerEvent): void => {
-    const svg = (e.target as Element).closest(".chart--diag");
-    const list = svg ? placed[chartIndex(svg)] : undefined;
-    if (!svg || !list) {
-      tip.hidden = true;
+    const svg = (e.target as Element).closest<SVGSVGElement>(".chart--diag");
+    if (!svg) {
+      if (e.pointerType !== "touch") clearHover();
       return;
     }
-    const r = svg.getBoundingClientRect();
-    let best: Placed | null = null;
-    let dist = HIT;
-    for (const p of list) {
-      const d = Math.hypot(e.clientX - r.left - p.x, e.clientY - r.top - p.y);
-      if (d <= dist) [best, dist] = [p, d];
-    }
-    if (best) showTip(best, svg);
-    else tip.hidden = true;
+    const index = svgs().indexOf(svg);
+    setHover(nearestK(index, e.clientX - svg.getBoundingClientRect().left), index, e.clientY);
   };
   host.addEventListener("pointermove", onPointer);
   host.addEventListener("pointerdown", onPointer);
+  host.addEventListener("pointercancel", clearHover);
   host.addEventListener("pointerleave", (e) => {
-    if (e.pointerType !== "touch") tip.hidden = true;
+    if (e.pointerType !== "touch") clearHover();
   });
-  host.addEventListener("focusin", (e) => {
-    const g = (e.target as Element).closest<SVGGElement>(".live-mark");
-    const svg = g?.closest(".chart--diag");
-    const p = svg ? placed[chartIndex(svg)]?.[Number(g?.dataset.i)] : undefined;
-    if (svg && p) showTip(p, svg);
-  });
-  host.addEventListener("focusout", () => (tip.hidden = true));
   // en táctil no hay pointerleave útil: tocar fuera de las gráficas cierra el tooltip
   document.addEventListener("pointerdown", (e) => {
-    if (!host.contains(e.target as Node)) tip.hidden = true;
+    if (!host.contains(e.target as Node)) clearHover();
   });
+
+  const speak = (): void => {
+    announce.textContent = tip.hidden ? "" : [...tip.querySelectorAll(".dtip__k, tr, .dtip__foot")].map((n) => [...(n.children.length ? n.children : [n])].map((c) => c.textContent).join(" ")).join(". ");
+  };
+  host.addEventListener("keydown", (e) => {
+    const svg = (e.target as Element).closest<SVGSVGElement>(".chart--diag");
+    if (!svg) return;
+    if (e.key === "Escape") {
+      clearHover();
+      return;
+    }
+    const at = allKs.indexOf(hoverK ?? state.k);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: allKs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    setHover(allKs[Math.min(Math.max(to, 0), allKs.length - 1)], svgs().indexOf(svg));
+    speak();
+  });
+  host.addEventListener("focusin", (e) => {
+    const svg = (e.target as Element).closest<SVGSVGElement>(".chart--diag");
+    if (!svg?.matches(":focus-visible")) return;
+    setHover(allKs.includes(state.k) ? state.k : allKs[0], svgs().indexOf(svg));
+    speak();
+  });
+  host.addEventListener("focusout", clearHover);
+
+  let lastW = 0;
+  function render(): void {
+    const live = livePoints();
+    const shown: View = view === "wide" && roomy.matches ? "wide" : "cols";
+    data = seriesData(manifest, live);
+    allKs = [...new Set([...manifest.config.ks, ...live.map((p) => p.k)])].sort((a, b) => a - b);
+    clearHover();
+    legend.innerHTML = [
+      ...data.map(({ s }) => `${swatch(s)}${s.label}`),
+      `<svg width="14" height="14" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="14" class="ax__cursor"/></svg>K actual`,
+      `<svg width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="9" class="ring-active"/><circle cx="11" cy="11" r="4" class="pt s-raw"/></svg>corrida activa`,
+      ...(live.length ? [`<svg width="28" height="14" aria-hidden="true"><line x1="2" x2="28" y1="7" y2="7" class="line s-raw is-live"/></svg>tramo en vivo`] : []),
+    ]
+      .map((item) => `<span class="diag-legend__item">${item}</span>`)
+      .join("");
+    liveNote.hidden = !live.length;
+    charts.classList.toggle("is-wide", shown === "wide");
+    host.classList.toggle("is-wide", shown === "wide");
+    const figs = DEFS.map((def) => figure(def, data, nTrain));
+    charts.replaceChildren(...figs.map((f) => f.el));
+    // el ancho se mide ya insertadas las columnas; con la vista oculta mide 0 y el ResizeObserver repinta al mostrarla
+    geos = figs.map((f, i) => {
+      const width = Math.floor(f.body.clientWidth) || 360;
+      const out = plot(DEFS[i], data, allKs, nTrain, width, shown);
+      f.body.innerHTML = out.svg + table(DEFS[i], data, manifest.config.ks, nTrain);
+      return out.geo;
+    });
+  }
 
   render();
   let raf = 0;

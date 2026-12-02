@@ -488,6 +488,16 @@ async function engine(browser) {
   await shotEl(page, "[data-component=centroid-grid]", "desktop-18d-live-k300-grilla");
   await scrollTo(page, "#slot-diagnostics");
   await shotEl(page, "[data-component=diagnostics]", "desktop-18e-live-diagnostico");
+  // crosshair sincronizado en el extremo derecho (K=300) y vista ampliada
+  const first = await page.locator("[data-component=diagnostics] .chart--diag").first().boundingBox();
+  await page.mouse.move(first.x + first.width - 20, first.y + first.height / 2);
+  report.engine.diag_tip = await page.locator("[data-component=diagnostics] .dtip").innerText();
+  report.engine.diag_guides = await page.locator("[data-component=diagnostics] .ax__hover[visibility=visible]").count();
+  await shotEl(page, "[data-component=diagnostics]", "desktop-18f-live-diagnostico-crosshair");
+  await page.click("[data-component=diagnostics] [data-value=wide]");
+  await page.waitForTimeout(250);
+  await shotEl(page, "[data-component=diagnostics]", "desktop-18g-live-diagnostico-ampliado");
+  await page.click("[data-component=diagnostics] [data-value=cols]");
 
   // volver a precalculados
   await page.click(".live__back");
@@ -515,9 +525,9 @@ async function engine(browser) {
   await shot(m, "mobile-11-live-grilla");
   await scrollTo(m, "#slot-diagnostics");
   await shotEl(m, "[data-component=diagnostics]", "mobile-12-live-diagnostico");
-  await m.locator("[data-component=diagnostics] .live-mark").first().tap();
-  report.engine.diag_tip = await m.locator("[data-component=diagnostics] .ctip").innerText();
-  await shotEl(m, "[data-component=diagnostics] .diag", "mobile-13-live-diagnostico-tooltip");
+  await m.locator("[data-component=diagnostics] .chart--diag").first().tap();
+  report.engine.diag_tip_mobile = await m.locator("[data-component=diagnostics] .dtip").innerText();
+  await shotEl(m, "[data-component=diagnostics]", "mobile-13-live-diagnostico-crosshair");
   report.viewports.engine_mobile = await audit(m);
   await mctx.close();
 }
