@@ -5,7 +5,7 @@ Uso:
         [--spaces raw_784d pca_50d] [--seed 42] [--n-init 1] [--out artifacts]
 
 Regla académica: solo se leen las claves X_train y X_test del .npz; las etiquetas
-(y_train / y_test) no se cargan en ningún punto de este módulo.
+no se cargan en ningún punto de este módulo.
 
 Artefactos (todo bajo --out, formato little-endian):
   manifest.json              índice: configuración, PCA, scatter y métricas de cada corrida

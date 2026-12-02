@@ -19,8 +19,9 @@ Sistema visual: `DESIGN.md` es la fuente única de verdad.
 
 ### 1. Regla académica
 - El entrenamiento de K-Means **NUNCA** puede recibir etiquetas `y`: ni como argumento, ni para inicializar centroides, ni para elegir `k`, ni para filtrar u ordenar datos. Las funciones de ajuste aceptan solo `X`; si una firma de entrenamiento incluye `y`, es un bug.
-- Las etiquetas se usan únicamente **después** del ajuste y **solo para evaluar** (pureza, ARI, NMI, contingencia cluster→clase), en módulos separados del entrenamiento.
-- El benchmark supervisado (MLP, KNN) vive en su propio módulo y sección de UI; no comparte estado con K-Means.
+- Las etiquetas se usan únicamente **después** del ajuste y **solo para evaluar** (pureza, ARI, NMI, contingencia cluster→clase).
+- **`ml/benchmark_audit.py` es el ÚNICO módulo autorizado a leer `y_train`/`y_test`** (benchmark MLP/KNN y auditoría post-hoc de K-Means). Ningún otro módulo puede nombrarlas; `ml/test_benchmark_audit.py` lo verifica. Su salida es `artifacts/benchmark.json` (`supervised_audit_only: true`) y se muestra en una sección de UI separada.
+- Fase 1 usa `n_init=1` por decisión del equipo; `artifacts/` se mantiene versionado en git para la demo/despliegue.
 
 ### 2. Regla de tokens
 - Prohibido imprimir barras de progreso (`tqdm`, progreso de `torchvision`/`urllib`/`pip`). Usar modos silenciosos (`-q`, `--quiet`).
