@@ -125,7 +125,14 @@ async function audit(page) {
       })
       .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`);
     const landmarks = ["header", "main", "footer"].filter((s) => document.querySelector(s)).length;
-    return { overflow_px: overflow, small_targets: small.length, small_sample: [...new Set(small)].slice(0, 5), landmarks };
+    const clipped = [...document.querySelectorAll(".instrument .seg__opt, .instrument .kpi, .formula__toggle")]
+      .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > vw + 1).length;
+    const header_px = Math.round(document.querySelector(".instrument")?.getBoundingClientRect().height ?? 0);
+    const wrapped = [...document.querySelectorAll(".panel__title, .section-head__title, .instrument__title, .inspector__title")]
+      .filter((e) => e.getBoundingClientRect().width > 0)
+      .filter((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).lineHeight || "20") * 1.6)
+      .map((e) => e.textContent?.trim().slice(0, 30));
+    return { overflow_px: overflow, header_clipped: clipped, small_targets: small.length, small_sample: [...new Set(small)].slice(0, 5), landmarks, header_px, wrapped_titles: wrapped };
   });
 }
 
@@ -209,6 +216,18 @@ async function desktop(browser) {
   await shotEl(page, "[data-component=draw-probe]", "desktop-10-lienzo-vacio");
   await drawStroke(page, A);
   await shotEl(page, "[data-component=draw-probe]", "desktop-11-lienzo-trazo");
+  // mismo trazo, tres métricas: la distancia y el ganador se recalculan con la fórmula activa
+  report.metric_probe = {};
+  for (const [metric, tag] of [["cosine", "coseno"], ["manhattan", "l1"], ["euclidean", "l2"]]) {
+    await page.click(`.instrument [data-value="${metric}"]`);
+    await page.waitForFunction((m) => document.querySelector("[data-component=draw-probe] .readout")?.textContent?.includes(m), metric === "euclidean" ? "L2" : metric === "cosine" ? "Coseno" : "L1");
+    await page.waitForTimeout(400);
+    report.metric_probe[metric] = await page.evaluate(() => document.querySelector(".winner")?.textContent?.replace(/\s+/g, " ").trim());
+    if (metric !== "euclidean") {
+      await shotEl(page, "[data-component=draw-probe]", `desktop-11${metric === "cosine" ? "b" : "c"}-lienzo-${tag}`);
+      await shotEl(page, ".instrument", `desktop-09${metric === "cosine" ? "b" : "c"}-header-${tag}`);
+    }
+  }
   await scrollTo(page, "#lab");
   await shotEl(page, "[data-component=scatter-2d] .plot-wrap", "desktop-12-mapa-trazo-proyectado");
 
@@ -221,7 +240,13 @@ async function desktop(browser) {
   await page.waitForTimeout(300);
   await shot(page, "desktop-14-auditoria");
   await scrollTo(page, "#fig6-title", -40);
-  await shot(page, "desktop-15-auditoria-clusteres");
+  await shotEl(page, "[aria-labelledby=fig6-title]", "desktop-15-comparador-metricas");
+  await page.click("[aria-labelledby=fig5-title] .seg__opt[data-value=cosine]");
+  await page.waitForTimeout(200);
+  await shotEl(page, "[aria-labelledby=fig5-title]", "desktop-15b-tabla-filtro-coseno");
+  await page.click("[aria-labelledby=fig5-title] .seg__opt[data-value=all]");
+  await scrollTo(page, "#fig7-title", -40);
+  await shot(page, "desktop-15c-auditoria-clusteres");
 
   // video: no debe descargarse antes de abrir el modal; sin autoplay
   report.video = { requested_before_open: videoHits.length > 0 };
@@ -248,6 +273,7 @@ async function laptop(browser) {
   await page.goto(URL);
   await ready(page);
   await shot(page, "laptop-01-inicial");
+  await shotEl(page, ".instrument", "laptop-01b-header");
   await scrollTo(page, "#lab");
   await shot(page, "laptop-02-lab");
   await scrollTo(page, "#slot-probe");
@@ -273,6 +299,10 @@ async function mobile(browser) {
   await page.goto(URL);
   await ready(page);
   await shot(page, "mobile-01-inicial");
+  await page.tap(".formula__toggle");
+  await page.waitForTimeout(200);
+  await shot(page, "mobile-01b-formula-abierta");
+  await page.tap(".formula__toggle");
   await scrollTo(page, "#lab");
   await shot(page, "mobile-02-mapa");
   await scrollTo(page, "#slot-player");
@@ -292,6 +322,11 @@ async function mobile(browser) {
   await shot(page, "mobile-06-lienzo");
   await scrollTo(page, ".draw__out");
   await shot(page, "mobile-07-lienzo-resultado");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.tap('.instrument [data-value="manhattan"]');
+  await page.waitForTimeout(900);
+  await scrollTo(page, ".draw__out");
+  await shot(page, "mobile-07b-lienzo-l1");
   await scrollTo(page, "#audit");
   await page.waitForSelector(".dtable", { timeout: 15000 });
   await page.waitForTimeout(300);
@@ -342,6 +377,9 @@ log(
     `overflow px d/l/m: ${v.desktop?.overflow_px}/${v.laptop?.overflow_px}/${v.mobile?.overflow_px} · ` +
     `targets<44 d/l/m: ${v.desktop?.small_targets}/${v.laptop?.small_targets}/${v.mobile?.small_targets} · ` +
     `reduced-motion --t-base=${report.reduced_motion?.t_base} · video precargado: ${report.video?.requested_before_open} · ` +
-    `modal: ${report.video?.dialog_open} · autoplay: ${report.video?.autoplay} · Esc cierra: ${report.video?.closed_by_esc}`,
+    `modal: ${report.video?.dialog_open} · autoplay: ${report.video?.autoplay} · Esc cierra: ${report.video?.closed_by_esc} · ` +
+    `cabecera px d/l/m: ${v.desktop?.header_px}/${v.laptop?.header_px}/${v.mobile?.header_px} · ` +
+    `controles recortados d/l/m: ${v.desktop?.header_clipped}/${v.laptop?.header_clipped}/${v.mobile?.header_clipped} · ` +
+    `títulos partidos: ${[...(v.desktop?.wrapped_titles ?? []), ...(v.laptop?.wrapped_titles ?? []), ...(v.mobile?.wrapped_titles ?? [])].length}`,
 );
 process.exit(report.console_errors.length ? 2 : 0);

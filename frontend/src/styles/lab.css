@@ -9,15 +9,25 @@
   border-bottom: var(--border-strong);
 }
 .instrument__inner {
+  position: relative;
   max-width: var(--page-max);
   margin: 0 auto;
   padding: var(--s-2) var(--s-6);
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto auto auto 1fr;
+  grid-template-areas:
+    "id k space kpis"
+    "metric metric metric formula";
   align-items: center;
-  gap: var(--s-3) var(--s-6);
+  gap: var(--s-2) var(--s-5);
 }
-.instrument__id { display: flex; align-items: center; gap: var(--s-3); }
+.instrument__controls { display: contents; }
+.instrument__id { grid-area: id; display: flex; align-items: center; gap: var(--s-3); }
+.control--k { grid-area: k; }
+.control--space { grid-area: space; }
+.control--metric { grid-area: metric; }
+.formula { grid-area: formula; }
+.instrument__kpis { grid-area: kpis; }
 .instrument__mark {
   width: var(--s-5);
   height: var(--s-5);
@@ -35,9 +45,43 @@
 }
 .instrument.is-loading .instrument__mark::after { animation: blink var(--t-slow) var(--ease) infinite alternate; }
 .instrument__name { display: grid; line-height: var(--lh-tight); gap: 2px; }
-.instrument__title { font-weight: var(--fw-semi); font-size: var(--fs-md); letter-spacing: -0.01em; }
-.instrument__controls { display: flex; gap: var(--s-4); align-items: center; flex-wrap: wrap; }
-.control { display: flex; align-items: center; gap: var(--s-2); }
+.instrument__title { font-weight: var(--fw-semi); font-size: var(--fs-md); letter-spacing: -0.01em; white-space: nowrap; }
+.instrument__sub { white-space: nowrap; }
+.control { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.control--metric { padding-top: var(--s-2); border-top: var(--border); align-self: stretch; }
+.seg__short { display: none; }
+.seg__opt:disabled { opacity: .4; cursor: not-allowed; }
+.seg__opt:disabled:hover { background: transparent; color: var(--ink-2); }
+
+/* visor de fórmula */
+.formula { min-width: 0; padding-top: var(--s-2); border-top: var(--border); align-self: stretch; }
+.formula__toggle { display: none; }
+.formula__body { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--s-4); align-items: baseline; line-height: 1.35; }
+.formula__algo {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--signal);
+}
+.formula__row { display: contents; }
+.formula__k {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.formula__expr {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums slashed-zero;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
 .instrument__kpis {
   display: grid;
   grid-template-columns: repeat(4, auto);
@@ -58,25 +102,80 @@
 
 @keyframes blink { from { opacity: 1; } to { opacity: .25; } }
 
+/* laptop / tablet: 3 filas, cabecera no fija para no tapar el laboratorio */
 @media (max-width: 1199px) {
-  .instrument__inner { grid-template-columns: auto 1fr; }
-  .instrument__kpis { grid-column: 1 / -1; justify-content: start; border-top: var(--border); padding-top: var(--s-2); }
-  .kpi:first-child { border-left: 0; padding-left: 0; }
-}
-@media (max-width: 1023px) {
   .instrument { position: static; }
-  .instrument__inner { padding: var(--s-2) var(--s-5); grid-template-columns: 1fr; }
-  .instrument__controls { justify-content: start; }
+  /* columnas de ancho fijo: un control ancho (métrica) ya no empuja a los demás fuera */
+  .instrument__inner {
+    padding: var(--s-2) var(--s-5);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      "id id k k space space"
+      "kpis kpis kpis kpis kpis kpis"
+      "metric metric metric formula formula formula";
+  }
+  .control--space { justify-self: end; }
+  .seg__suffix { display: none; }
+  .instrument__kpis { justify-content: start; border-top: var(--border); padding-top: var(--s-2); }
+  .kpi:first-child { border-left: 0; padding-left: 0; }
+  .control--metric, .formula { border-top: 0; padding-top: 0; }
+  .control--metric { align-self: center; }
 }
+@media (max-width: 899px) {
+  .instrument__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "id id" "k space" "kpis kpis" "metric metric" "formula formula";
+  }
+  .formula__expr { white-space: normal; }
+}
+
+/* móvil: Espacio + Métrica en una fila; la fórmula es un desplegable en la fila del título */
 @media (max-width: 639px) {
-  .instrument__inner { padding: var(--s-2) var(--s-4) var(--s-3); gap: var(--s-2); }
-  .instrument__controls { gap: var(--s-2) var(--s-3); }
+  .instrument__inner {
+    padding: var(--s-2) var(--s-4) var(--s-3);
+    gap: var(--s-2) var(--s-3);
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "id formula" "k k" "space metric" "kpis kpis";
+  }
   .control { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .control--metric { justify-self: end; align-items: flex-end; }
+  .seg__long { display: none; }
+  .seg__short { display: inline; }
   .instrument__kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .kpi { padding: 0 var(--s-2); }
   .kpi__label { font-size: 0.625rem; letter-spacing: .04em; white-space: normal; line-height: var(--lh-tight); }
   .kpi__value { font-size: var(--fs-sm); }
   .seg__opt { padding: 0 var(--s-2); }
+  .formula { justify-self: end; align-self: center; border-top: 0; padding-top: 0; }
+  .formula__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: var(--touch);
+    padding: 0 var(--s-3);
+    border: var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--paper-raised);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    cursor: pointer;
+    list-style: none;
+  }
+  .formula__toggle::-webkit-details-marker { display: none; }
+  .formula[open] .formula__toggle { background: var(--ink); color: var(--paper); }
+  .formula__f { font-style: italic; font-size: var(--fs-md); line-height: 1; }
+  .formula__body {
+    position: absolute;
+    left: var(--s-4);
+    right: var(--s-4);
+    top: calc(100% - var(--s-1));
+    z-index: 30;
+    padding: var(--s-3);
+    background: var(--paper-raised);
+    border: var(--border-strong);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .formula__expr { white-space: normal; }
 }
 
 /* ============================================================ rejilla del laboratorio */
@@ -487,6 +586,10 @@
 .pt { stroke-width: 1.5; }
 .pt.s-raw { fill: var(--ink); stroke: var(--paper-raised); }
 .pt.s-pca { fill: var(--paper-raised); stroke: var(--c1); }
+.line.s-cos { stroke: var(--c2); stroke-dasharray: 1.5 2.5; }
+.line.s-l1 { stroke: var(--c4); stroke-dasharray: 7 3 1.5 3; }
+.pt.s-cos { fill: var(--c2); stroke: var(--paper-raised); }
+.pt.s-l1 { fill: var(--paper-raised); stroke: var(--c4); }
 .pt.is-on { stroke: var(--signal); stroke-width: 2; }
 .diag-legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
 .diag-legend__item {
@@ -522,3 +625,5 @@
   .section-head__tools { flex-basis: 100%; }
   .video-modal { width: calc(100vw - var(--s-4)); padding: var(--s-3); }
 }
+.draw__formula { font-size: var(--fs-xs); color: var(--signal); letter-spacing: .02em; }
+.draw__formula-expr { white-space: nowrap; }

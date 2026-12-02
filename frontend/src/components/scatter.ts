@@ -4,6 +4,7 @@ import { glyph } from "../lib/glyph";
 import { clusterName, clusterStyle, markerSVG, shapePath, token } from "../lib/palette";
 import { fixed, int } from "../lib/format";
 import { project } from "../lib/project";
+import { METRICS } from "../lib/metrics";
 import { reducedMotion, set, snapshotIndex, state, subscribe } from "../lib/store";
 
 type XY = [number, number];
@@ -495,8 +496,8 @@ export function mountScatter(slot: HTMLElement): void {
           h("dd", { text: int(sc.sampleIdx[i]) }),
           h("dt", { text: "CLÚSTER" }),
           h("dd", { html: `${markerSVG(c, 10)} ${clusterName(c)}` }),
-          h("dt", { text: "DIST" }),
-          h("dd", { text: fixed(run.dist[i], 3) }),
+          h("dt", { text: `DIST ${METRICS[run.metric].short}` }),
+          h("dd", { text: fixed(run.dist[i], run.metric === "cosine" ? 4 : 3) }),
           h("dt", { text: "PC1·PC2" }),
           h("dd", { text: `${fixed(sc.xy[i * 2], 2)} · ${fixed(sc.xy[i * 2 + 1], 2)}` }),
         ),
@@ -687,7 +688,7 @@ export function mountScatter(slot: HTMLElement): void {
     const sc = state.scatter;
     const run = state.run;
     if (!sc || !run) return;
-    readout.textContent = `${int(sc.meta.n_points)} PTS · ${run.meta.space} · K=${run.meta.k}`;
+    readout.textContent = `${int(sc.meta.n_points)} PTS · ${run.meta.space} · ${METRICS[run.metric].short} · K=${run.meta.k}`;
   }
 
   new ResizeObserver(() => layout()).observe(plot.parentElement as HTMLElement);

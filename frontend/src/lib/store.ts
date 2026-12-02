@@ -1,4 +1,4 @@
-import type { RunData, ScatterData, Space } from "../data/types";
+import type { Metric, RunData, ScatterData, Space } from "../data/types";
 
 export interface Probe {
   /** Entrada 28×28 normalizada en [0, 1]. */
@@ -14,6 +14,7 @@ export interface Probe {
 
 export interface State {
   space: Space;
+  metric: Metric;
   k: number;
   run: RunData | null;
   scatter: ScatterData | null;
@@ -36,6 +37,7 @@ const listeners = new Set<Listener>();
 
 export const state: State = {
   space: "raw_784d",
+  metric: "euclidean",
   k: 47,
   run: null,
   scatter: null,

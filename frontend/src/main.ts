@@ -8,7 +8,7 @@ import "./styles/base.css";
 import "./styles/lab.css";
 import "./styles/audit.css";
 
-import type { Manifest, Space } from "./data/types";
+import type { Manifest, Metric, Space } from "./data/types";
 import { loadManifest, loadRun, loadScatter, prefetchRun } from "./data/loader";
 import { h, qs } from "./lib/dom";
 import { fixed, int } from "./lib/format";
@@ -25,16 +25,18 @@ import { mountVideoModal } from "./components/videoModal";
 
 let requestSeq = 0;
 
-async function selectRun(space: Space, k: number): Promise<void> {
+async function selectRun(space: Space, k: number, metric: Metric = state.metric): Promise<void> {
   const seq = ++requestSeq;
-  set({ space, k, loading: true, playing: false, error: null });
+  set({ space, k, metric, loading: true, playing: false, error: null });
   try {
-    const run = await loadRun(space, k);
+    const run = await loadRun(space, k, metric);
     if (seq !== requestSeq) return;
     const keepSel = state.selected !== null && state.selected < run.meta.k ? state.selected : null;
     const isolated = new Set([...state.isolated].filter((c) => c < run.meta.k));
     set({ run, iter: lastIter(run), selected: keepSel, isolated, loading: false });
-    prefetchRun(space === "raw_784d" ? "pca_50d" : "raw_784d", k);
+    // precarga la alternativa más probable durante la demo: otra métrica con el mismo K
+    if (metric === "euclidean") prefetchRun(space === "raw_784d" ? "pca_50d" : "raw_784d", k);
+    for (const m of ["euclidean", "cosine", "manhattan"] as Metric[]) if (m !== metric) prefetchRun("raw_784d", k, m);
   } catch (err) {
     if (seq === requestSeq) set({ loading: false, error: String(err) });
   }
@@ -54,7 +56,7 @@ function colophon(root: HTMLElement, m: Manifest): void {
           ["Dataset", `${m.dataset} · ${int(m.n_train)} train · ${int(m.n_test)} test`],
           ["Escala", `${m.scale} · ${m.image_shape.join("×")}`],
           ["Inicialización", `${c.init} · n_init=${c.n_init} · seed=${c.seed}`],
-          ["Algoritmo", `${c.algorithm} · max_iter=${c.max_iter} · tol=${c.tol}`],
+          ["Algoritmos", `${Object.values(c.algorithms ?? { euclidean: c.algorithm }).join(" · ")} · max_iter=${c.max_iter} · tol=${c.tol}`],
           ["PCA 50D", `${fixed(m.pca_50d.explained_variance_ratio * 100, 1)}% de varianza`],
           ["Etiquetas en K-Means", String(m.labels_used)],
         ].map(([k, v]) => h("div", {}, h("dt", { text: k }), h("dd", { text: v }))),
@@ -74,7 +76,7 @@ async function boot(): Promise<void> {
     diag: qs("#slot-diagnostics"),
   };
   const manifest = await loadManifest();
-  mountHeader(header, manifest, { onSelect: (s, k) => void selectRun(s, k) });
+  mountHeader(header, manifest, { onSelect: (s, k, m) => void selectRun(s, k, m) });
   mountScatter(slots.scatter);
   mountPlayer(slots.player);
   mountCentroidGrid(slots.grid);

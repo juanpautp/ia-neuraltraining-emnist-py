@@ -56,3 +56,19 @@ def test_illustrative_cluster_finds_merged_group():
 def test_class_names_from_official_mapping():
     n = ba.class_names()
     assert len(n) == 47 and n[:10] == list("0123456789") and n[10] == "A" and n[36] == "a" and n[46] == "t"
+
+
+def test_knn_l1_exact_matches_bruteforce():
+    """La poda ‖·‖₁ ≥ ‖·‖₂² en [0, 1] no pierde vecinos: igual a fuerza bruta L1."""
+    rng = np.random.default_rng(7)
+    X = (rng.random((3000, 64)) ** 3).astype(np.float32)  # disperso como píxeles
+    Q = (rng.random((120, 64)) ** 3).astype(np.float32)
+    ind, dist, surv = ba.knn_l1_exact(X, Q, k=5, n_cand=16, block=32)
+    ref = np.abs(Q[:, None, :] - X[None]).sum(2)
+    np.testing.assert_allclose(dist, np.sort(ref, axis=1)[:, :5], rtol=1e-5)
+    assert (surv >= 5).all() and (surv <= len(X)).all()  # la eficiencia real se mide en EMNIST
+
+
+def test_vote_breaks_ties_with_nearest():
+    nb = np.array([[3, 7, 7, 3, 1]])
+    assert ba.vote(nb, 4).tolist() == [3]  # 2 votos vs 2 votos: gana el vecino más cercano

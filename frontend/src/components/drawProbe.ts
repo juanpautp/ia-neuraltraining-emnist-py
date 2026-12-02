@@ -9,6 +9,8 @@ import { glyph, glyphCanvas, paintGlyph } from "../lib/glyph";
 import { clusterName, clusterStyle, markerSVG, token } from "../lib/palette";
 import { fixed } from "../lib/format";
 import { project } from "../lib/project";
+import { METRICS, distance } from "../lib/metrics";
+import type { Metric } from "../data/types";
 import { set, state, subscribe, type Probe } from "../lib/store";
 
 const SIZE = 280;
@@ -85,24 +87,19 @@ function preprocess(ink: HTMLCanvasElement): Float32Array | null {
   return out;
 }
 
-function distances(x: Float32Array, C: Float32Array, k: number, d: Float64Array): void {
-  for (let j = 0; j < k; j++) {
-    let s = 0;
-    const o = j * 784;
-    for (let p = 0; p < 784; p++) {
-      const v = x[p] - C[o + p];
-      s += v * v;
-    }
-    d[j] = Math.sqrt(s);
-  }
+function distances(metric: Metric, x: Float32Array, C: Float32Array, k: number, d: Float64Array): void {
+  let xx = 0;
+  for (let p = 0; p < 784; p++) xx += x[p] * x[p];
+  const xNorm = Math.sqrt(xx);
+  for (let j = 0; j < k; j++) d[j] = distance(metric, x, C, j, xNorm);
 }
 
 /** Asignación K-Means; el tiempo se promedia sobre REPS pasadas (resolución del reloj ≈ 0.1 ms). */
 const REPS = 25;
-function assign(x: Float32Array, C: Float32Array, k: number): { top: { cluster: number; dist: number }[]; ms: number } {
+function assign(metric: Metric, x: Float32Array, C: Float32Array, k: number): { top: { cluster: number; dist: number }[]; ms: number } {
   const d = new Float64Array(k);
   const t0 = performance.now();
-  for (let r = 0; r < REPS; r++) distances(x, C, k, d);
+  for (let r = 0; r < REPS; r++) distances(metric, x, C, k, d);
   const idx = Array.from({ length: k }, (_, j) => j).sort((a, b) => d[a] - d[b]);
   const ms = (performance.now() - t0) / REPS;
   return { top: idx.slice(0, 3).map((j) => ({ cluster: j, dist: d[j] })), ms };
@@ -125,6 +122,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
   const examples = h("ol", { class: "draw__examples" });
   const examplesCap = h("p", { class: "label", text: "Ejemplos reales del clúster asignado" });
   const runTag = h("span", { class: "readout num", text: "—" });
+  const formulaNote = h("p", { class: "draw__formula num" });
 
   const panel = h(
     "section",
@@ -153,13 +151,11 @@ export function mountDrawProbe(slot: HTMLElement): void {
         h("p", { class: "panel__note", text: "Caja del trazo escalada a 24 px y centrada (protocolo EMNIST), tinta = 1, papel = 0." }),
         h("div", { class: "metric" }, h("span", { class: "label", text: "Cálculo JS" }), timing),
       ),
-      h("div", { class: "draw__out" }, result, examplesCap, examples),
+      h("div", { class: "draw__out" }, formulaNote, result, examplesCap, examples),
     ),
-    h("p", {
-      class: "panel__note",
-      text: "Distancia euclídea en 784D contra los centroides finales (uint8 / 255). En pca_50d el centroide se reconstruye a píxeles: el argmin coincide con el de 50D, salvo el recorte y la cuantización a 8 bits.",
-    }),
+    h("p", { class: "panel__note draw__note" }),
   );
+  const note = panel.querySelector<HTMLElement>(".draw__note");
   slot.append(panel);
 
   /* ------------------------------------------------------------ dibujo */
@@ -235,7 +231,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
       set({ probe: null });
       return;
     }
-    const { top, ms } = assign(x, run.finalCentroids, run.meta.k);
+    const { top, ms } = assign(run.metric, x, run.finalCentroids, run.meta.k);
     const probe: Probe = {
       input: x,
       xy: project(sc.meta, x),
@@ -307,7 +303,18 @@ export function mountDrawProbe(slot: HTMLElement): void {
     empty.hidden = hasInk;
     assignBtn.disabled = !probe;
     panel.classList.toggle("has-probe", !!probe);
-    if (run) runTag.textContent = `${run.meta.space} · K=${run.meta.k}`;
+    if (run) {
+      const info = METRICS[run.metric];
+      runTag.textContent = `${run.meta.space} · ${info.short} · K=${run.meta.k}`;
+      formulaNote.replaceChildren(h("span", { text: `${info.algorithm} · ` }), h("span", { class: "draw__formula-expr", text: info.distance }));
+      if (note)
+        note.textContent =
+          run.metric === "euclidean"
+            ? "Distancia euclídea en 784D contra los centroides finales (uint8 / 255). En pca_50d el centroide se reconstruye a píxeles: el argmin coincide con el de 50D, salvo el recorte y la cuantización a 8 bits."
+            : run.metric === "cosine"
+              ? "1 − cos entre la entrada y cada centroide de Spherical K-Means. El coseno ignora la escala: un trazo grueso o fino con la misma forma da la misma distancia."
+              : "Distancia L1 (suma de diferencias absolutas por píxel) contra las medianas de K-Medians. La mediana descarta píxeles poco frecuentes: los centroides son más nítidos y la L1 penaliza cada píxel de tinta fuera de lugar.";
+    }
     if (!probe || !run) {
       paintGlyph(preview, new Float32Array(784));
       timing.textContent = "— ms";
@@ -331,7 +338,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
         { class: "winner" },
         h("span", { class: "winner__chip", style: `border-color:${st.colorVar}`, html: markerSVG(win, 16) }),
         h("span", { class: "winner__id num", text: clusterName(win) }),
-        h("span", { class: "winner__meta num", text: `d = ${fixed(probe.top[0].dist, 3)} · típico μ ${fixed(info.dist_mean, 2)} / p90 ${fixed(info.dist_p90, 2)}` }),
+        h("span", { class: "winner__meta num", text: `d = ${fixed(probe.top[0].dist, run.metric === "cosine" ? 4 : 3)} · típico μ ${fixed(info.dist_mean, run.metric === "cosine" ? 3 : 2)} / p90 ${fixed(info.dist_p90, run.metric === "cosine" ? 3 : 2)}` }),
       ),
       h(
         "ol",
@@ -342,7 +349,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
             { class: `bars__row${r === 0 ? " is-win" : ""}` },
             h("span", { class: "bars__id num", html: `${markerSVG(t.cluster, 10)}${clusterName(t.cluster)}` }),
             h("span", { class: "bars__track" }, h("span", { class: "bars__fill", style: `width:${((100 * t.dist) / maxD).toFixed(1)}%` })),
-            h("span", { class: "bars__v num", text: fixed(t.dist, 3) }),
+            h("span", { class: "bars__v num", text: fixed(t.dist, run.metric === "cosine" ? 4 : 3) }),
           ),
         ),
       ),

@@ -1,5 +1,6 @@
 /** FIG. 04 — Diagnóstico no supervisado: codo (inercia 784D), Silhouette y Davies-Bouldin. */
-import type { Manifest, RunMetrics, Space } from "../data/types";
+import type { Manifest, Metric, RunMetrics, Space } from "../data/types";
+import { runMetric } from "../data/loader";
 import { h, panelHead } from "../lib/dom";
 import { fixed } from "../lib/format";
 import { state, subscribe } from "../lib/store";
@@ -14,10 +15,20 @@ interface ChartDef {
   divisor: number;
 }
 
-const SERIES: { space: Space; label: string; cls: string }[] = [
-  { space: "raw_784d", label: "raw_784d", cls: "s-raw" },
-  { space: "pca_50d", label: "pca_50d", cls: "s-pca" },
+type Mark = "circle" | "square" | "diamond" | "triangle";
+const SERIES: { space: Space; metric: Metric; label: string; cls: string; mark: Mark }[] = [
+  { space: "raw_784d", metric: "euclidean", label: "raw · L2", cls: "s-raw", mark: "circle" },
+  { space: "pca_50d", metric: "euclidean", label: "pca · L2", cls: "s-pca", mark: "square" },
+  { space: "raw_784d", metric: "cosine", label: "raw · coseno", cls: "s-cos", mark: "diamond" },
+  { space: "raw_784d", metric: "manhattan", label: "raw · L1", cls: "s-l1", mark: "triangle" },
 ];
+
+function mark(m: Mark, x: number, y: number, r: number, cls: string): string {
+  if (m === "circle") return `<circle cx="${x}" cy="${y}" r="${r}" class="${cls}"/>`;
+  if (m === "square") return `<rect x="${x - r * 0.9}" y="${y - r * 0.9}" width="${r * 1.8}" height="${r * 1.8}" class="${cls}"/>`;
+  if (m === "diamond") return `<path d="M${x} ${y - r * 1.25}L${x + r * 1.25} ${y}L${x} ${y + r * 1.25}L${x - r * 1.25} ${y}Z" class="${cls}"/>`;
+  return `<path d="M${x} ${y - r * 1.3}L${x + r * 1.2} ${y + r * 0.8}L${x - r * 1.2} ${y + r * 0.8}Z" class="${cls}"/>`;
+}
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
   const span = hi - lo || 1;
@@ -30,7 +41,7 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
   return out;
 }
 
-function chart(def: ChartDef, manifest: Manifest, k: number, space: Space): HTMLElement {
+function chart(def: ChartDef, manifest: Manifest, k: number, space: Space, metric: Metric): HTMLElement {
   const W = 360;
   const H = 216;
   const m = { l: 46, r: 12, t: 14, b: 34 };
@@ -60,26 +71,22 @@ function chart(def: ChartDef, manifest: Manifest, k: number, space: Space): HTML
   let rows = "";
   for (const s of SERIES) {
     const pts = ks
-      .map((kk) => manifest.runs.find((r) => r.space === s.space && r.k === kk))
+      .map((kk) => manifest.runs.find((r) => r.space === s.space && r.k === kk && runMetric(r) === s.metric))
       .filter((r): r is NonNullable<typeof r> => !!r)
       .map((r) => ({ k: r.k, v: def.value(r.metrics) / def.divisor }));
     const d = pts.map((p, i) => `${i ? "L" : "M"}${sx(p.k).toFixed(1)} ${sy(p.v).toFixed(1)}`).join("");
     g += `<path d="${d}" class="line ${s.cls}"/>`;
+    if (!pts.length) continue;
     for (const p of pts) {
-      const on = p.k === k && s.space === space;
-      const x = sx(p.k);
-      const y = sy(p.v);
-      g +=
-        s.space === "raw_784d"
-          ? `<circle cx="${x}" cy="${y}" r="${on ? 5 : 3.5}" class="pt ${s.cls}${on ? " is-on" : ""}"/>`
-          : `<rect x="${x - (on ? 4.5 : 3.2)}" y="${y - (on ? 4.5 : 3.2)}" width="${on ? 9 : 6.4}" height="${on ? 9 : 6.4}" class="pt ${s.cls}${on ? " is-on" : ""}"/>`;
+      const on = p.k === k && s.space === space && s.metric === metric;
+      g += mark(s.mark, sx(p.k), sy(p.v), on ? 5 : 3.5, `pt ${s.cls}${on ? " is-on" : ""}`);
     }
     rows += `<tr><th scope="row">${s.label}</th>${pts.map((p) => `<td>${def.fmt(p.v)}</td>`).join("")}</tr>`;
   }
 
   const svg = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-labelledby="${def.id}-t">${g}</svg>`;
   const table = `<table class="sr-only"><caption>${def.title} por K</caption><thead><tr><th>Espacio</th>${ks.map((kk) => `<th>K=${kk}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
-  const cur = manifest.runs.find((r) => r.space === space && r.k === k);
+  const cur = manifest.runs.find((r) => r.space === space && r.k === k && runMetric(r) === metric);
   return h(
     "figure",
     { class: "diag" },
@@ -133,9 +140,10 @@ export function mountDiagnostics(slot: HTMLElement, manifest: Manifest): void {
   const legend = h("div", {
     class: "diag-legend",
     html:
-      `<span class="diag-legend__item"><svg width="28" height="10" aria-hidden="true"><line x1="0" x2="28" y1="5" y2="5" class="line s-raw"/><circle cx="14" cy="5" r="3.5" class="pt s-raw"/></svg>raw_784d</span>` +
-      `<span class="diag-legend__item"><svg width="28" height="10" aria-hidden="true"><line x1="0" x2="28" y1="5" y2="5" class="line s-pca"/><rect x="10.8" y="1.8" width="6.4" height="6.4" class="pt s-pca"/></svg>pca_50d</span>` +
-      `<span class="diag-legend__item"><svg width="14" height="10" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="10" class="ax__cursor"/></svg>K actual</span>`,
+      SERIES.filter((se) => manifest.runs.some((r) => r.space === se.space && runMetric(r) === se.metric))
+        .map((se) => `<span class="diag-legend__item"><svg width="28" height="12" aria-hidden="true"><line x1="0" x2="28" y1="6" y2="6" class="line ${se.cls}"/>${mark(se.mark, 14, 6, 3.5, `pt ${se.cls}`)}</svg>${se.label}</span>`)
+        .join("") +
+      `<span class="diag-legend__item"><svg width="14" height="12" aria-hidden="true"><line x1="7" x2="7" y1="0" y2="12" class="ax__cursor"/></svg>K actual</span>`,
   });
   const panel = h(
     "section",
@@ -146,13 +154,13 @@ export function mountDiagnostics(slot: HTMLElement, manifest: Manifest): void {
       "p",
       { class: "panel__note panel__note--tech" },
       h("strong", { text: "Nota técnica. " }),
-      "El codo usa inertia_784d: Σ‖x − c‖² medido siempre en el espacio de píxeles, con los centroides de pca_50d reconstruidos a 784D. Así raw_784d y pca_50d comparten eje; la inercia nativa de pca_50d (medida en 50D) sería menor por construcción y no comparable. Silhouette (muestra de 10 000) y Davies-Bouldin se calculan en el espacio donde se agrupó. Ninguna métrica usa etiquetas.",
+      "El codo usa inertia_784d: Σ‖x − c‖² medido siempre en el espacio de píxeles, con los centroides de pca_50d reconstruidos a 784D y los de Spherical K-Means (norma 1) reescalados por la norma media de X. Así todas las curvas comparten eje; la inercia nativa de cada variante (50D, 1 − cos o L1) no sería comparable. Silhouette (muestra de 10 000) y Davies-Bouldin usan la distancia de cada variante: compáralos a lo largo de una curva, no entre curvas. Ninguna métrica usa etiquetas.",
     ),
   );
   slot.append(panel);
-  const render = () => charts.replaceChildren(...defs.map((d) => chart(d, manifest, state.k, state.space)));
+  const render = () => charts.replaceChildren(...defs.map((d) => chart(d, manifest, state.k, state.space, state.metric)));
   render();
   subscribe((_, changed) => {
-    if (changed.has("k") || changed.has("space")) render();
+    if (changed.has("k") || changed.has("space") || changed.has("metric")) render();
   });
 }

@@ -122,3 +122,30 @@
   .dtable tbody th[scope=row], .dtable thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper-raised); border-right: var(--border); }
   .table-hint { display: block; margin-bottom: var(--s-2); }
 }
+
+/* ------------------------------------------------------------ comparador de métricas (FIG. 06) */
+.metric-cell { font-size: var(--fs-xs); color: var(--ink-2); white-space: nowrap; }
+.cmp-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gutter); align-items: start; }
+@media (max-width: 1023px) { .cmp-grid { grid-template-columns: minmax(0, 1fr); } }
+.cmp { display: grid; gap: var(--s-3); min-width: 0; }
+.cmp__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-3); }
+.cmp__title { font-size: var(--fs-sm); font-weight: var(--fw-semi); }
+.mbars { display: grid; gap: var(--s-2); }
+.mbars__row { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) 5rem 5.5rem; align-items: center; gap: var(--s-3); }
+.mbars__k { font-size: var(--fs-xs); }
+.mbars__v { font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: right; }
+.mbars__d { font-size: var(--fs-xs); color: var(--ink-3); text-align: right; }
+.mbars__d.is-up { color: var(--ok); }
+.mbars__d.is-down { color: var(--ink-2); }
+.mbars__row.is-top .mbars__k { font-weight: var(--fw-semi); }
+.mbar__track { display: block; height: var(--s-2); background: var(--paper-sunken); min-width: var(--s-7); }
+.mbar__fill { display: block; height: 100%; background: var(--ink-3); }
+.mbar__fill.is-top { background: var(--signal); }
+.mbar__fill.is-thin { background: var(--ink); }
+.dtable--cmp .model { gap: var(--s-1); }
+.dtable--cmp .mbar__track { height: 4px; max-width: 12rem; }
+@media (max-width: 639px) {
+  .mbars__row { grid-template-columns: minmax(0, 1fr) 4.5rem 4.5rem; }
+  .mbars__row .mbar__track { grid-column: 1 / -1; grid-row: 2; }
+}
+.icards__controls { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-2); }

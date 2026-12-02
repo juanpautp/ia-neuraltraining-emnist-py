@@ -126,7 +126,10 @@ export function mountInspector(root: HTMLElement): void {
         h("p", { class: "label inspector__cap", text: `Imagen del snapshot de la iteración ${iterLabel}` }),
         h("h3", { class: "inspector__sub", text: "Distancias al centroide" }),
         histogram(run, i),
-        h("p", { class: "panel__note", text: "Distancia euclídea en el espacio de agrupamiento; 16 intervalos compartidos por todos los clústeres." }),
+        h("p", {
+          class: "panel__note",
+          text: `${run.metric === "euclidean" ? "Distancia euclídea" : run.metric === "cosine" ? "Distancia 1 − cos" : "Distancia L1"} en el espacio de agrupamiento; 16 intervalos compartidos por todos los clústeres.`,
+        }),
         h("h3", { class: "inspector__sub", text: "6 caracteres reales más cercanos" }),
         neigh,
         h("p", { class: "panel__note", text: "Se marcan como anillos numerados en el mapa 2D (FIG. 01), proyectados con la misma PCA." }),
