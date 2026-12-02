@@ -19,3 +19,6 @@ frontend/dist/
 .idea/
 .vscode/
 .jury_dl.log
+
+# Caché del hook de Impeccable (la configuración sí se versiona)
+.impeccable/hook.cache.json

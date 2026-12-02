@@ -46,7 +46,7 @@ export function mountPlayer(slot: HTMLElement): void {
   const rInertia = h("span", { class: "read__v num" });
   const rDelta = h("span", { class: "read__v num" });
   const rChanged = h("span", { class: "read__v num" });
-  const stamp = h("span", { class: "stamp num", text: "Convergido", hidden: true });
+  const stamp = h("span", { class: "stamp num is-off", text: "Convergido", "aria-hidden": "true" });
   const read = (label: string, v: HTMLElement) => h("div", { class: "read" }, h("span", { class: "read__k", text: label }), v);
 
   const spark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -209,7 +209,9 @@ export function mountPlayer(slot: HTMLElement): void {
     rDelta.textContent = signedPct(row.delta);
     rDelta.classList.toggle("is-ok", row.delta !== null && row.delta < 0);
     rChanged.textContent = int(row.changed);
-    stamp.hidden = !(row.converged && state.iter === n);
+    const conv = row.converged && state.iter === n;
+    stamp.classList.toggle("is-off", !conv);
+    stamp.setAttribute("aria-hidden", String(!conv));
     back.disabled = state.iter === 0;
     fwd.disabled = state.iter === n;
     const dot = spark.querySelector("circle");

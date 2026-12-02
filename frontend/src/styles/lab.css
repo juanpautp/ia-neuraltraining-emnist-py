@@ -69,12 +69,14 @@
   .instrument__controls { justify-content: start; }
 }
 @media (max-width: 639px) {
-  .instrument__inner { padding: var(--s-3) var(--s-4); gap: var(--s-3); }
-  .instrument__kpis { grid-template-columns: repeat(2, 1fr); gap: var(--s-3) 0; }
-  .kpi:nth-child(3) { border-left: 0; padding-left: 0; }
-  .kpi__value { font-size: var(--fs-md); }
-  .control { flex-wrap: wrap; }
-  .control__label { min-width: var(--s-7); }
+  .instrument__inner { padding: var(--s-2) var(--s-4) var(--s-3); gap: var(--s-2); }
+  .instrument__controls { gap: var(--s-2) var(--s-3); }
+  .control { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .instrument__kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi { padding: 0 var(--s-2); }
+  .kpi__label { font-size: 0.625rem; letter-spacing: .04em; white-space: normal; line-height: var(--lh-tight); }
+  .kpi__value { font-size: var(--fs-sm); }
+  .seg__opt { padding: 0 var(--s-2); }
 }
 
 /* ============================================================ rejilla del laboratorio */
@@ -94,6 +96,7 @@
 .lab-grid__grid > .panel { flex: 1; display: flex; flex-direction: column; }
 @media (max-width: 1023px) {
   .lab-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "map" "player" "grid"; }
+  .cgrid-scroll.is-scroll { flex: none; max-height: calc(var(--plot-max) + var(--s-6)); }
 }
 #slot-probe, #slot-diagnostics { margin-bottom: var(--gutter); }
 
@@ -121,11 +124,12 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
-.read__v { font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; min-width: 6ch; }
+.read__v { font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; min-width: 8ch; }
 .read__v.is-ok { color: var(--ok); }
 .spark { width: 120px; height: 32px; flex: none; }
 .spark__line { fill: none; stroke: var(--ink); stroke-width: 1.25; }
 .spark__dot { fill: var(--signal); }
+.stamp.is-off { visibility: hidden; }
 .stamp {
   font-size: var(--fs-micro);
   letter-spacing: .08em;
@@ -190,7 +194,6 @@
   .player__timeline .slider { flex-basis: 100%; order: 3; }
   .player__tl-label { order: 1; }
   .player__timeline .seg { order: 2; margin-left: auto; }
-  .panel--grid .panel__head { flex-wrap: wrap; }
   .player__readout { gap: var(--s-3) var(--s-4); }
   .read__v { min-width: 0; }
 }
@@ -259,24 +262,25 @@
 .mix__item { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-xs); }
 .mix__item b { font-weight: var(--fw-medium); }
 
-.legend__head { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-4); padding-top: var(--s-3); border-top: var(--border); }
+.legend__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); padding-top: var(--s-3); border-top: var(--border); }
 .legend__count { color: var(--ink-2); }
 .legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1);
   margin-top: var(--s-2);
-  max-height: calc(var(--s-6) * 4 + var(--s-1) * 3);
+  max-height: calc(var(--touch) * 3 + var(--s-1) * 2 + 4px);
   padding: 2px;
   overflow-y: auto;
 }
 
 /* ============================================================ grilla de centroides (§4) */
-.panel--grid .panel__head { flex-wrap: nowrap; }
 .panel--grid .panel__aside { min-width: 0; }
 .cgrid-scroll { flex: 1; min-height: 0; }
 .cgrid-scroll.is-scroll {
-  max-height: calc(var(--plot-max) + var(--s-6));
+  flex: 1 1 0;
+  max-height: none;
+  min-height: calc(var(--s-9) * 4);
   overflow-y: auto;
   border-top: var(--border);
   border-bottom: var(--border);
@@ -289,9 +293,8 @@
   gap: var(--s-3);
 }
 @media (max-width: 639px) {
-  .legend { max-height: calc(var(--touch) * 4 + var(--s-1) * 3); }
   .cgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cgrid-scroll.is-scroll { max-height: calc(var(--s-9) * 5); }
+  .cgrid-scroll.is-scroll { flex: none; max-height: calc(var(--s-9) * 5); min-height: 0; }
 }
 .ccell {
   display: grid;
@@ -377,7 +380,7 @@
 .metric { display: grid; gap: 2px; }
 .metric__value { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .metric__unit { color: var(--ink-3); }
-.hist { display: block; width: 100%; height: auto; aspect-ratio: 320 / 132; }
+.hist { display: block; width: 100%; height: auto; aspect-ratio: 320 / 142; }
 .hist__bar { fill: var(--ink); }
 .hist__axis, .hist__tick { stroke: var(--rule); stroke-width: 1; shape-rendering: crispEdges; }
 .hist__mark { stroke: var(--signal); stroke-width: 1; stroke-dasharray: 3 2; }
@@ -495,3 +498,27 @@
   color: var(--ink-2);
 }
 .diag-legend svg { overflow: visible; }
+
+/* ============================================================ video de convergencia (modal opcional) */
+.section-head__tools { align-self: center; }
+.video-open { gap: var(--s-2); }
+.video-open__meta { color: var(--ink-3); font-size: var(--fs-micro); }
+.video-modal {
+  width: min(1280px, calc(100vw - var(--s-6)));
+  max-height: calc(100vh - var(--s-6));
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  border: var(--border-strong);
+  border-radius: 0;
+  background: var(--paper-raised);
+  color: var(--ink);
+  overflow: auto;
+}
+.video-modal::backdrop { background: color-mix(in srgb, var(--ink) 62%, transparent); }
+.video-modal__head { display: flex; align-items: baseline; gap: var(--s-3); margin-bottom: var(--s-3); }
+.video-modal__head .btn { margin-left: auto; }
+.video-modal__frame { aspect-ratio: 16 / 9; background: var(--paper); border: var(--border); }
+.video-modal__video { display: block; width: 100%; height: 100%; }
+@media (max-width: 639px) {
+  .section-head__tools { flex-basis: 100%; }
+  .video-modal { width: calc(100vw - var(--s-4)); padding: var(--s-3); }
+}

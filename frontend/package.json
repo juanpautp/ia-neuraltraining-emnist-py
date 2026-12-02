@@ -7,10 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "jury": "node ../scripts/jury_capture.mjs",
+    "video": "node ../scripts/render_convergence_video.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },

@@ -207,6 +207,7 @@ export function mountBenchmark(root: HTMLElement): void {
         "section",
         { class: "panel panel--audit", "aria-labelledby": "fig5-title" },
         h("div", { class: "panel__head" }, h("span", { class: "panel__fig", text: "FIG. 05" }), h("h3", { class: "panel__title", id: "fig5-title", text: "MLP vs KNN vs K-Means" })),
+        h("p", { class: "label table-hint", text: "Desliza la tabla en horizontal · columna de modelo fija" }),
         comparisonTable(b),
         h(
           "p",

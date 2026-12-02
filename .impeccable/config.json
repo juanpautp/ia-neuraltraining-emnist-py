@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "frontend/index.html"
+        ],
+        "createdAt": "2026-12-02T00:32:06.341Z",
+        "reason": "Claude triage: index.html has no styles; the type scale lives in src/styles (44/28/20/16px tokens from DESIGN.md, steps 1.57x/1.4x/1.25x), loaded via JS imports the static scan cannot see"
+      }
+    ]
+  }
+}

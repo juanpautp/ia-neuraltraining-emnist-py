@@ -85,9 +85,7 @@ function preprocess(ink: HTMLCanvasElement): Float32Array | null {
   return out;
 }
 
-function assign(x: Float32Array, C: Float32Array, k: number): { top: { cluster: number; dist: number }[]; ms: number } {
-  const t0 = performance.now();
-  const d = new Float64Array(k);
+function distances(x: Float32Array, C: Float32Array, k: number, d: Float64Array): void {
   for (let j = 0; j < k; j++) {
     let s = 0;
     const o = j * 784;
@@ -97,8 +95,16 @@ function assign(x: Float32Array, C: Float32Array, k: number): { top: { cluster: 
     }
     d[j] = Math.sqrt(s);
   }
+}
+
+/** Asignación K-Means; el tiempo se promedia sobre REPS pasadas (resolución del reloj ≈ 0.1 ms). */
+const REPS = 25;
+function assign(x: Float32Array, C: Float32Array, k: number): { top: { cluster: number; dist: number }[]; ms: number } {
+  const d = new Float64Array(k);
+  const t0 = performance.now();
+  for (let r = 0; r < REPS; r++) distances(x, C, k, d);
   const idx = Array.from({ length: k }, (_, j) => j).sort((a, b) => d[a] - d[b]);
-  const ms = performance.now() - t0;
+  const ms = (performance.now() - t0) / REPS;
   return { top: idx.slice(0, 3).map((j) => ({ cluster: j, dist: d[j] })), ms };
 }
 
@@ -313,7 +319,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
       return;
     }
     paintGlyph(preview, probe.input);
-    timing.textContent = `${fixed(probe.ms, 3)} ms`;
+    timing.textContent = probe.ms < 0.001 ? "< 0.001 ms" : `${fixed(probe.ms, 3)} ms`;
     const win = probe.cluster;
     const info = run.meta.clusters[win];
     const st = clusterStyle(win);

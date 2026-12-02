@@ -64,7 +64,7 @@
 .dtable .is-na { color: var(--ink-3); }
 .dtable .is-best { font-weight: var(--fw-semi); text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .dtable .unit { color: var(--ink-3); font-size: var(--fs-micro); }
-.dtable tbody tr.is-unsup:first-of-type th, .dtable tr.is-sup + tr.is-unsup > * { border-top: var(--border-strong); }
+.dtable tr.is-sup:has(+ tr.is-unsup) > * { border-bottom: var(--border-strong); }
 .dtable tbody tr:hover { background: var(--paper); }
 .model { display: grid; gap: 2px; font-weight: var(--fw-medium); white-space: nowrap; }
 .model__note { font-size: var(--fs-micro); color: var(--ink-3); font-weight: var(--fw-regular); font-family: var(--font-mono); }
@@ -116,3 +116,9 @@
 .dnote { display: block; }
 .dnote + .dnote { margin-top: var(--s-1); }
 .dtable--conf th, .dtable--conf td { padding: var(--s-2); }
+
+.table-hint { display: none; }
+@media (max-width: 1023px) {
+  .dtable tbody th[scope=row], .dtable thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper-raised); border-right: var(--border); }
+  .table-hint { display: block; margin-bottom: var(--s-2); }
+}

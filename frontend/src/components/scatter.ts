@@ -304,16 +304,18 @@ export function mountScatter(slot: HTMLElement): void {
       const x = sx(p[0]);
       const y = sy(p[1]);
       ctx.beginPath();
-      ctx.arc(x, y, 6, 0, Math.PI * 2);
-      ctx.lineWidth = 3;
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
       ctx.strokeStyle = token("paper");
       ctx.stroke();
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 2;
       ctx.strokeStyle = token("signal");
       ctx.stroke();
       ctx.font = `500 10px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
-      ctx.fillStyle = token("ink");
-      ctx.fillText(String(n + 1), x + 8, y - 6);
+      ctx.fillStyle = token("signal");
+      ctx.fillRect(x + 7, y - 19, 12, 13);
+      ctx.fillStyle = token("signal-ink");
+      ctx.fillText(String(n + 1), x + 10, y - 9);
     });
 
     // centroides (dianas)
@@ -325,6 +327,7 @@ export function mountScatter(slot: HTMLElement): void {
       const y = sy(p[1]);
       const isSel = c === sel;
       const hot = isSel || c === hoverCentroid;
+      ctx.globalAlpha = sel !== null && !hot ? 0.3 : 1;
       // radio 9 px del DESIGN en el lienzo completo; se reduce en lienzos estrechos (móvil)
       const r = Math.max(5, Math.min(9, S / 64));
       ctx.beginPath();
@@ -367,6 +370,7 @@ export function mountScatter(slot: HTMLElement): void {
     };
     for (let c = 0; c < run.meta.k; c++) if (visible(c) && c !== sel) drawCentroid(c);
     if (sel !== null && visible(sel)) drawCentroid(sel);
+    ctx.globalAlpha = 1;
 
     // punto bajo el cursor
     const sc = state.scatter;
@@ -396,8 +400,8 @@ export function mountScatter(slot: HTMLElement): void {
         animating = true;
       }
       const d = new Path2D();
-      shapePath(d, "diamond", x, y, 6);
-      ctx.lineWidth = 4;
+      shapePath(d, "diamond", x, y, 8);
+      ctx.lineWidth = 5;
       ctx.strokeStyle = token("paper");
       ctx.stroke(d);
       ctx.fillStyle = token("signal");
@@ -405,6 +409,14 @@ export function mountScatter(slot: HTMLElement): void {
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = token("ink");
       ctx.stroke(d);
+      ctx.font = `500 11px ${getComputedStyle(document.documentElement).getPropertyValue("--font-mono")}`;
+      const label = `TRAZO → ${clusterName(probe.cluster)}`;
+      const tw = ctx.measureText(label).width;
+      const lx = x + 14 + tw + 8 > M.l + S ? x - 14 - tw - 8 : x + 14;
+      ctx.fillStyle = token("signal");
+      ctx.fillRect(lx, y - 8, tw + 8, 16);
+      ctx.fillStyle = token("signal-ink");
+      ctx.fillText(label, lx + 4, y + 4);
     }
 
     // brush
@@ -413,13 +425,13 @@ export function mountScatter(slot: HTMLElement): void {
       const y = Math.min(sy(brush.a[1]), sy(brush.b[1]));
       const w = Math.abs(sx(brush.a[0]) - sx(brush.b[0]));
       const hh = Math.abs(sy(brush.a[1]) - sy(brush.b[1]));
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.55;
       ctx.fillStyle = token("signal-wash");
       ctx.fillRect(x, y, w, hh);
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = token("signal");
-      ctx.setLineDash([4, 3]);
+      ctx.setLineDash([6, 3]);
       ctx.strokeRect(x + 0.5, y + 0.5, w, hh);
       ctx.setLineDash([]);
     }

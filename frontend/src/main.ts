@@ -21,6 +21,7 @@ import { mountPlayer } from "./components/player";
 import { mountDrawProbe } from "./components/drawProbe";
 import { mountDiagnostics } from "./components/diagnostics";
 import { mountBenchmark } from "./components/benchmark";
+import { mountVideoModal } from "./components/videoModal";
 
 let requestSeq = 0;
 
@@ -81,6 +82,7 @@ async function boot(): Promise<void> {
   mountDrawProbe(slots.probe);
   mountDiagnostics(slots.diag, manifest);
   mountBenchmark(qs("#audit"));
+  mountVideoModal(qs("#slot-video"));
   colophon(qs("#colophon"), manifest);
 
   await Promise.all([loadScatter().then((scatter) => set({ scatter })), selectRun(state.space, state.k)]);

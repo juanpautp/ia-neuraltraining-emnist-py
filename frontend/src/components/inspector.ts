@@ -11,8 +11,8 @@ function histogram(run: RunData, i: number): SVGSVGElement {
   const info = run.meta.clusters[i];
   const edges = run.meta.hist_edges;
   const W = 320;
-  const H = 132;
-  const m = { l: 8, r: 8, t: 10, b: 26 };
+  const H = 142;
+  const m = { l: 8, r: 8, t: 20, b: 26 };
   const iw = W - m.l - m.r;
   const ih = H - m.t - m.b;
   const max = Math.max(1, ...info.hist);
@@ -31,8 +31,8 @@ function histogram(run: RunData, i: number): SVGSVGElement {
   ]
     .map(
       (mk) =>
-        `<line x1="${sx(mk.v).toFixed(1)}" x2="${sx(mk.v).toFixed(1)}" y1="${m.t - 4}" y2="${m.t + ih}" class="hist__mark"/>` +
-        `<text x="${(sx(mk.v) + 3).toFixed(1)}" y="${m.t + 4}" class="hist__marklabel">${mk.label}</text>`,
+        `<line x1="${sx(mk.v).toFixed(1)}" x2="${sx(mk.v).toFixed(1)}" y1="${m.t - 6}" y2="${m.t + ih}" class="hist__mark"/>` +
+        `<text x="${sx(mk.v).toFixed(1)}" y="${m.t - 9}" text-anchor="${mk.label === "μ" ? "end" : "start"}" class="hist__marklabel">${mk.label === "μ" ? "μ " : " p90"}</text>`,
     )
     .join("");
   const ticks = [0, 4, 8, 12, 16]
