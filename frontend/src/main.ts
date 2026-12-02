@@ -8,6 +8,7 @@ import "./styles/base.css";
 import "./styles/lab.css";
 import "./styles/audit.css";
 import "./styles/live.css";
+import "./styles/modules.css";
 
 import type { Manifest, Metric, Space } from "./data/types";
 import { loadManifest, loadRun, loadScatter, prefetchRun } from "./data/loader";
@@ -24,6 +25,10 @@ import { mountDiagnostics } from "./components/diagnostics";
 import { mountBenchmark } from "./components/benchmark";
 import { mountVideoModal } from "./components/videoModal";
 import { mountLiveRunner } from "./components/liveRunner";
+import { mountModuleNav } from "./components/moduleNav";
+import { initEngine } from "./data/engine";
+import { ROUTES, onRoute, type Route } from "./lib/router";
+import { addRun, kmeansBytes } from "./lib/session";
 import type { LiveResult } from "./data/live";
 
 let requestSeq = 0;
@@ -50,6 +55,13 @@ async function selectRun(space: Space, k: number, metric: Metric = state.metric)
 
 /** Inyecta una corrida del motor en vivo: mismos paneles que una precalculada, marcada como EN VIVO. */
 function showLive({ run, params, elapsedS }: LiveResult): void {
+  const m = run.meta;
+  addRun({
+    id: m.id, family: "kmeans", at: Date.now(), metric: run.metric, space: m.space, k: m.k,
+    name: `${m.algorithm === "k-medians" ? "K-Medians" : m.algorithm === "spherical-kmeans" ? "Spherical K-Means" : "K-Means"} K=${m.k} · ${m.space}`,
+    n_fit: m.live?.n_fit ?? 0, fit_time_s: m.metrics.time_s, n_iter: m.metrics.n_iter, converged: m.metrics.converged,
+    silhouette: m.metrics.silhouette, davies_bouldin: m.metrics.davies_bouldin, model_size_bytes: kmeansBytes(m.k, m.space), audit: null,
+  });
   requestSeq++; // cancela cualquier carga precalculada que siga en vuelo
   set({
     space: run.meta.space,
@@ -90,7 +102,22 @@ function colophon(root: HTMLElement, m: Manifest): void {
   );
 }
 
+const mounted = new Set<Route>();
+
+/** Los módulos KNN, MLP y Comparativa se montan la primera vez que se visitan (importación dinámica). */
+async function mountRoute(route: Route): Promise<void> {
+  if (mounted.has(route)) return;
+  mounted.add(route);
+  if (route === "knn") (await import("./components/knnModule")).mountKnn(qs("#slot-knn"));
+  else if (route === "mlp") (await import("./components/mlpModule")).mountMlp(qs("#slot-mlp"));
+  else if (route === "comparativa") {
+    (await import("./components/comparison")).mountComparison(qs("#slot-compare"));
+    mountBenchmark(qs("#audit"));
+  }
+}
+
 async function boot(): Promise<void> {
+  initEngine();
   const header = qs("#instrument");
   const slots = {
     player: qs("#slot-player"),
@@ -100,6 +127,7 @@ async function boot(): Promise<void> {
     diag: qs("#slot-diagnostics"),
   };
   const manifest = await loadManifest();
+  const nav = mountModuleNav(header);
   mountHeader(header, manifest, { onSelect: (s, k, m) => void selectRun(s, k, m) });
   mountScatter(slots.scatter);
   mountPlayer(slots.player);
@@ -107,14 +135,28 @@ async function boot(): Promise<void> {
   mountInspector(qs("#inspector"));
   mountDrawProbe(slots.probe);
   mountDiagnostics(slots.diag, manifest);
-  mountBenchmark(qs("#audit"));
   mountVideoModal(qs("#slot-video"));
   // si el backend no responde, el panel queda oculto y todo sigue desde artifacts/
-  mountLiveRunner(qs("#slot-engine"), qs("#slot-live"), {
+  mountLiveRunner(qs("#slot-live"), {
     onResult: showLive,
     onBack: () => void selectRun(precomputed.space, precomputed.k, precomputed.metric),
   });
   colophon(qs("#colophon"), manifest);
+
+  onRoute((route, previous) => {
+    for (const view of document.querySelectorAll<HTMLElement>("[data-route-view]")) view.hidden = view.dataset.routeView !== route;
+    nav.setActive(route);
+    document.title = `${ROUTES.find((r) => r.id === route)?.label ?? ""} · Banco de ensayo · EMNIST`;
+    void mountRoute(route);
+    if (previous !== null) {
+      window.scrollTo(0, 0);
+      document.querySelector<HTMLElement>(`[data-route-view="${route}"] h1`)?.focus({ preventScroll: true });
+    }
+  });
+  document.querySelector(".skip-link")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    document.querySelector<HTMLElement>("[data-route-view]:not([hidden]) h1")?.focus();
+  });
 
   await Promise.all([loadScatter().then((scatter) => set({ scatter })), selectRun(state.space, state.k)]);
 }

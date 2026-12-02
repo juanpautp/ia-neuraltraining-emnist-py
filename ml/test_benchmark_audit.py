@@ -14,7 +14,7 @@ import benchmark_audit as ba  # noqa: E402
 ML = Path(__file__).parent
 # download_emnist.py solo escribe las etiquetas al .npz (no las usa); los tests las nombran.
 ALLOWED_TO_MENTION_LABELS = {"benchmark_audit.py", "download_emnist.py", "test_kmeans.py",
-                             "test_benchmark_audit.py"}
+                             "test_benchmark_audit.py", "test_supervised_live.py"}
 
 
 def test_only_benchmark_audit_reads_labels():

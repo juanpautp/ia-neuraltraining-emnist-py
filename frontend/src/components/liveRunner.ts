@@ -7,7 +7,8 @@
  * Sin backend el panel permanece oculto y solo se ve el indicador `engine-status`; el resto de la
  * app trabaja con artifacts/ como siempre.
  */
-import { LIVE_DEFAULTS, LIVE_SAMPLE_SIZES, probeEngine, runLive, type LiveHealth, type LiveParams, type LiveResult } from "../data/live";
+import { beginJob, engine, onEngine, refreshEngine } from "../data/engine";
+import { LIVE_DEFAULTS, LIVE_SAMPLE_SIZES, runLive, type LiveParams, type LiveResult } from "../data/live";
 import type { Metric, Space } from "../data/types";
 import { h, panelHead } from "../lib/dom";
 import { int, pad2, sci, seconds, signedPct } from "../lib/format";
@@ -27,16 +28,9 @@ const SPACE_HINT: Record<Space, string> = {
 
 type Phase = "offline" | "idle" | "running";
 
-export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement, handlers: LiveRunnerHandlers): void {
-  /* ------------------------------------------------------------ indicador del motor */
-  const dot = h("span", { class: "engine__dot", "aria-hidden": "true" });
-  const statusText = h("span", { class: "engine__text", text: "MOTOR LOCAL: …" });
-  const status = h("p", { class: "engine label", "data-component": "engine-status", role: "status", "data-engine": "unknown" }, dot, statusText);
-  statusSlot.append(status);
-
+export function mountLiveRunner(panelSlot: HTMLElement, handlers: LiveRunnerHandlers): void {
   /* ------------------------------------------------------------ formulario */
   const params: LiveParams = { ...LIVE_DEFAULTS };
-  let health: LiveHealth | null = null;
   let phase: Phase = "offline";
   let abort: AbortController | null = null;
 
@@ -49,7 +43,7 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
   const number = (id: string, min: number, max: number, value: number, hint: string) =>
     h("input", { class: "field__input num", id, type: "number", inputmode: "numeric", min, max, step: 1, value, required: true, "aria-describedby": hint });
 
-  const kIn = number("live-k", 2, 80, params.k, "live-k-hint");
+  const kIn = number("live-k", 2, 300, params.k, "live-k-hint");
   const iterIn = number("live-iter", 5, 100, params.max_iter, "live-iter-hint");
   const seedIn = number("live-seed", 0, 2147483647, params.seed, "live-seed-hint");
 
@@ -96,7 +90,7 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
     h(
       "div",
       { class: "live__fields" },
-      field("K", "live-k", h("div", { class: "field__wrap" }, kIn, h("span", { class: "field__hint num", id: "live-k-hint", text: "2–80" })), "field--k"),
+      field("K", "live-k", h("div", { class: "field__wrap" }, kIn, h("span", { class: "field__hint num", id: "live-k-hint", text: "2–300" })), "field--k"),
       group("Métrica", "live-lbl-metric", metricSeg, "field--metric"),
       group("Espacio", "live-lbl-space", spaceSeg, "field--space"),
       field("Iter. máx.", "live-iter", h("div", { class: "field__wrap" }, iterIn, h("span", { class: "field__hint num", id: "live-iter-hint", text: "5–100" })), "field--iter"),
@@ -140,12 +134,6 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
   panelSlot.append(panel);
 
   /* ------------------------------------------------------------ estado visual */
-  const setStatus = (kind: "unknown" | "online" | "offline" | "running") => {
-    status.dataset.engine = kind;
-    statusText.textContent =
-      kind === "online" ? "MOTOR LOCAL: ACTIVO" : kind === "running" ? "MOTOR LOCAL: EJECUTANDO" : kind === "offline" ? "MOTOR LOCAL: OFFLINE (MODO ARTEFACTOS)" : "MOTOR LOCAL: …";
-  };
-
   const syncForm = () => {
     const running = phase === "running";
     syncSegmented(metricSeg, params.metric);
@@ -157,6 +145,7 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
     stopBtn.hidden = !running;
     backBtn.disabled = running || !state.live;
     panel.classList.toggle("is-running", running);
+    const health = engine().health;
     readout.textContent = health ? `n_train=${int(health.n_train)} · sin etiquetas` : "";
   };
 
@@ -174,7 +163,6 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
   const setPhase = (next: Phase) => {
     phase = next;
     panel.hidden = next === "offline";
-    setStatus(next === "offline" ? "offline" : next === "running" ? "running" : "online");
     syncForm();
   };
 
@@ -185,11 +173,11 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
 
   /* ------------------------------------------------------------ validación */
   const readParams = (): LiveParams | string => {
-    const lim = health?.limits;
+    const lim = engine().health?.limits;
     const k = Number(kIn.value);
     const it = Number(iterIn.value);
     const seed = Number(seedIn.value);
-    const [kLo, kHi] = lim?.k ?? [2, 80];
+    const [kLo, kHi] = lim?.k ?? [2, 300];
     const [iLo, iHi] = lim?.max_iter ?? [5, 100];
     if (!Number.isInteger(k) || k < kLo || k > kHi) return `K debe ser un entero entre ${kLo} y ${kHi}.`;
     if (!Number.isInteger(it) || it < iLo || it > iHi) return `Iteraciones máx. debe ser un entero entre ${iLo} y ${iHi}.`;
@@ -222,6 +210,7 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
     hist.length = 0;
     say("");
     abort = new AbortController();
+    const endJob = beginJob();
     setPhase("running");
     let maxIter: number = p.max_iter;
     try {
@@ -259,10 +248,11 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
       if (err instanceof DOMException && err.name === "AbortError") say("Corrida detenida. El laboratorio conserva la vista anterior.");
       else {
         say(err instanceof Error ? err.message : String(err), "error");
-        void refreshHealth(); // si el motor cayó, vuelve al modo artefactos
+        void refreshEngine(); // si el motor cayó, vuelve al modo artefactos
       }
     } finally {
       abort = null;
+      endJob();
       if (currentPhase() === "running") setPhase("idle");
     }
   }
@@ -277,28 +267,20 @@ export function mountLiveRunner(statusSlot: HTMLElement, panelSlot: HTMLElement,
     say("Mostrando las corridas precalculadas de artifacts/.");
   });
 
-  /* ------------------------------------------------------------ sondeo del motor */
-  async function refreshHealth(): Promise<void> {
+  /* ------------------------------------------------------------ estado del motor (compartido) */
+  const syncEngine = () => {
     if (phase === "running") return;
-    const hlth = await probeEngine();
-    health = hlth;
-    if (hlth) {
+    if (engine().status === "online") {
       if (phase === "offline") setPhase("idle");
       else syncForm();
-    } else {
-      if (phase !== "offline") say("");
+    } else if (phase !== "offline") {
+      say("");
       setPhase("offline");
     }
-  }
-
+  };
   setPhase("offline");
-  setStatus("unknown");
-  void refreshHealth();
-  // al volver a la pestaña (p. ej. tras levantar el backend en otra terminal) se vuelve a consultar
-  window.addEventListener("focus", () => void refreshHealth());
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void refreshHealth();
-  });
+  onEngine(syncEngine);
+  syncEngine();
   subscribe((_, changed) => {
     if (changed.has("live")) syncForm();
   });

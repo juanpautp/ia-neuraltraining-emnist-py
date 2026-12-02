@@ -1,5 +1,5 @@
 /**
- * § 2 — Auditoría supervisada (separada del laboratorio).
+ * Auditoría supervisada (separada del laboratorio; Módulo 04 · Comparativa).
  * Solo consume artifacts/benchmark.json (supervised_audit_only: true). Las etiquetas
  * se usaron post-hoc en ml/benchmark_audit.py; K-Means nunca las vio.
  */
@@ -8,7 +8,7 @@ import { loadBenchmark, loadRun } from "../data/loader";
 import { h, skeleton } from "../lib/dom";
 import { glyph } from "../lib/glyph";
 import { clusterName, markerSVG } from "../lib/palette";
-import { bytes, fixed, int, seconds } from "../lib/format";
+import { fixed, int, seconds } from "../lib/format";
 import { METRICS } from "../lib/metrics";
 import { segmented, syncSegmented } from "./header";
 
@@ -22,77 +22,6 @@ const CONFUSIONS: [string, string][] = [
 
 const metricOf = (m: BenchmarkModel): Metric | null =>
   m.metric ?? (m.learning === "unsupervised" || m.id.startsWith("knn") ? "euclidean" : null);
-
-interface Col {
-  key: string;
-  label: string;
-  better: "max" | "min";
-  get: (m: BenchmarkModel) => number | null;
-  fmt: (v: number) => string;
-}
-
-const COLS: Col[] = [
-  {
-    key: "acc",
-    label: "Accuracy · Pureza",
-    better: "max",
-    get: (m) => (m.learning === "supervised" ? (m.accuracy_test ?? null) : (m.audit?.purity_test ?? null)),
-    fmt: (v) => `${fixed(v * 100, 1)}%`,
-  },
-  { key: "ari", label: "ARI", better: "max", get: (m) => m.audit?.ari_test ?? null, fmt: (v) => fixed(v, 3) },
-  { key: "nmi", label: "NMI", better: "max", get: (m) => m.audit?.nmi_test ?? null, fmt: (v) => fixed(v, 3) },
-  { key: "fit", label: "Ajuste", better: "min", get: (m) => m.fit_time_s, fmt: seconds },
-  { key: "inf", label: "Inferencia", better: "min", get: (m) => m.inference_time_s, fmt: seconds },
-  { key: "size", label: "Tamaño", better: "min", get: (m) => m.model_size_bytes, fmt: bytes },
-];
-
-type Filter = "all" | Metric;
-
-function comparisonTable(b: Benchmark, filter: Filter): HTMLElement {
-  const rows = b.models.filter((m) => filter === "all" || metricOf(m) === filter || metricOf(m) === null);
-  const best = new Map<string, number>();
-  for (const c of COLS) {
-    const vals = rows.map(c.get).filter((v): v is number => v !== null);
-    if (vals.length) best.set(c.key, c.better === "max" ? Math.max(...vals) : Math.min(...vals));
-  }
-  const head = h(
-    "tr",
-    {},
-    h("th", { scope: "col", text: "Modelo" }),
-    h("th", { scope: "col", text: "Aprendizaje" }),
-    h("th", { scope: "col", text: "Métrica" }),
-    ...COLS.map((c) => h("th", { scope: "col", class: "is-num", text: c.label })),
-  );
-  const body = rows.map((m) => {
-    const sup = m.learning === "supervised";
-    const met = metricOf(m);
-    return h(
-      "tr",
-      { class: sup ? "is-sup" : "is-unsup" },
-      h("th", { scope: "row", class: "model" }, h("span", { class: "model__name", text: m.name }), m.id === "knn_k3" || m.id === "knn_k5" ? h("span", { class: "model__note", text: "búsqueda exacta compartida K=3/K=5" }) : null),
-      h("td", {}, h("span", { class: `tag ${sup ? "tag--sup" : "tag--unsup"}`, text: sup ? "Supervisado" : "No supervisado" })),
-      h("td", { class: "metric-cell num", text: met ? METRICS[met].short : "—" }),
-      ...COLS.map((c) => {
-        const v = c.get(m);
-        if (v === null) return h("td", { class: "is-num is-na", title: "No aplica a un clasificador supervisado", text: "—" });
-        const isBest = Math.abs(v - (best.get(c.key) ?? Number.NaN)) < 1e-12;
-        const suffix = c.key === "acc" ? (sup ? " A" : " P") : "";
-        return h("td", { class: `is-num${isBest ? " is-best" : ""}` }, c.fmt(v), suffix ? h("span", { class: "unit", text: suffix }) : null);
-      }),
-    );
-  });
-  return h(
-    "div",
-    { class: "table-wrap", tabindex: 0, role: "region", "aria-label": "Tabla comparativa desplazable" },
-    h(
-      "table",
-      { class: "dtable" },
-      h("caption", { class: "sr-only", text: "Comparación MLP, KNN y K-Means por métrica sobre el test completo de EMNIST balanced" }),
-      h("thead", {}, head),
-      h("tbody", {}, ...body),
-    ),
-  );
-}
 
 /* ------------------------------------------------------------ comparador de métricas */
 function bar(value: number, max: number, cls = ""): HTMLElement {
@@ -266,24 +195,6 @@ export function mountBenchmark(root: HTMLElement): void {
     const b = await loadBenchmark();
     const kms = b.models.filter((m) => m.learning === "unsupervised");
 
-    /* tabla con filtro de métrica */
-    const metricsPresent = (["euclidean", "manhattan", "cosine"] as Metric[]).filter((mt) => b.models.some((m) => metricOf(m) === mt));
-    let filter: Filter = "all";
-    const tableSlot = h("div");
-    const renderTable = () => tableSlot.replaceChildren(comparisonTable(b, filter));
-    const filterSeg = segmented<Filter>(
-      "Filtrar la tabla por métrica",
-      [{ value: "all", label: "Todas" }, ...metricsPresent.map((mt) => ({ value: mt as Filter, label: METRICS[mt].short }))],
-      filter,
-      (f) => {
-        filter = f;
-        syncSegmented(filterSeg, f);
-        renderTable();
-      },
-    );
-    filterSeg.classList.add("seg--sm");
-    renderTable();
-
     /* clústeres ilustrativos: variante + K */
     const variants = [
       { value: "euclidean|raw_784d", label: "L2 · raw" },
@@ -325,7 +236,7 @@ export function mountBenchmark(root: HTMLElement): void {
       h(
         "div",
         { class: "section-head" },
-        h("span", { class: "section-head__num", text: "§ 2" }),
+        h("span", { class: "section-head__num", text: "§ 3" }),
         h("h2", { class: "section-head__title", id: "audit-title", text: "Auditoría supervisada" }),
         h("p", { class: "section-head__note", html: `Etiquetas <span class="num">y</span> leídas solo por <span class="num">${b.governance.labels_read_only_by}</span>, después del ajuste` }),
       ),
@@ -341,19 +252,6 @@ export function mountBenchmark(root: HTMLElement): void {
           h("div", {}, h("dt", { class: "label", text: "Evaluación" }), h("dd", { class: "num", text: `test completo · ${int(b.dataset.n_test)}` })),
           h("div", {}, h("dt", { class: "label", text: "Clases" }), h("dd", { class: "num", text: `${b.dataset.n_classes} · ${b.dataset.split}` })),
           h("div", {}, h("dt", { class: "label", text: "Hiperparámetros sobre test" }), h("dd", { class: "num", text: String(b.protocol.hyperparameters_tuned_on_test) })),
-        ),
-      ),
-      h(
-        "section",
-        { class: "panel panel--audit", "aria-labelledby": "fig5-title" },
-        h("div", { class: "panel__head" }, h("span", { class: "panel__fig", text: "FIG. 05" }), h("h3", { class: "panel__title", id: "fig5-title", text: "MLP vs KNN vs K-Means" }), h("div", { class: "panel__aside" }, h("span", { class: "label", text: "Métrica" }), filterSeg)),
-        h("p", { class: "label table-hint", text: "Desliza la tabla en horizontal · columna de modelo fija" }),
-        tableSlot,
-        h(
-          "p",
-          { class: "panel__note" },
-          h("span", { class: "dnote" }, "A = accuracy de un clasificador supervisado. P = pureza de K-Means en test: fracción de muestras que pertenecen a la clase mayoritaria de su clúster, calculada post-hoc. No son la misma tarea. ARI y NMI solo aplican a particiones de K-Means. El MLP no usa distancias y aparece en todos los filtros como referencia. Negrita subrayada = mejor valor de la columna entre las filas visibles."),
-          h("span", { class: "dnote", text: `Tiempos: ${String(b.protocol.timing_note ?? "")}` }),
         ),
       ),
       h(

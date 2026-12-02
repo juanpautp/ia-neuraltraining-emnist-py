@@ -19,6 +19,7 @@ import json
 import sys
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Callable
 
@@ -36,7 +37,7 @@ from run_unsupervised_experiments import (  # noqa: E402
 NPZ = ROOT / "data" / "emnist_balanced.npz"
 SCATTER_JSON = ROOT / "artifacts" / "scatter_base.json"
 SPACES = ("raw_784d", "pca_50d")
-K_RANGE = (2, 80)
+K_RANGE = (2, 300)
 ITER_RANGE = (5, 100)
 SAMPLE_RANGE = (1000, 112800)
 SNAPSHOT_BUDGET = 4_000_000  # bytes: snapshots densos (una por iteración) mientras quepan
@@ -108,6 +109,8 @@ class LiveEngine:
 
         self.load_s = time.perf_counter() - t0
         self.lock = threading.Lock()  # una sola corrida a la vez (el ajuste ya usa todos los hilos)
+        # últimas corridas (centroides + asignación de la muestra) para la auditoría post-hoc (Comparativa)
+        self.runs: OrderedDict[str, dict] = OrderedDict()
         self._counter = itertools.count(1)
 
     # --------------------------------------------------------------- utilidades
@@ -159,6 +162,11 @@ class LiveEngine:
                      snapshot_iters=range(max_iter + 1) if dense else None, on_iter=on_iter)
         emit("phase", {"name": "metrics", "label": "Calculando métricas"})
         package = self._package(run_id, p, res, Xs, Xpix, sub, to_px, n_fit)
+        self.runs[run_id] = {"space": space, "metric": metric, "k": k, "centers": res.centers.copy(),
+                             "labels": res.labels.copy(), "sub": sub if not full else None, "n_fit": int(n_fit),
+                             "fit_time_s": res.time_s, "n_iter": res.n_iter}
+        while len(self.runs) > 8:
+            self.runs.popitem(last=False)
         package["elapsed_s"] = round(time.perf_counter() - t_all, 3)
         emit("done", package)
 
@@ -215,7 +223,7 @@ class LiveEngine:
                              "neighbors_idx": gidx.tolist(), "centroid_xy": r(cxy[j], 4)})
 
         bw = BinWriter()
-        bw.add("sample_labels", map_labels, "u1")
+        bw.add("sample_labels", map_labels, "u1" if k <= 256 else "<u2")  # K > 256 no cabe en uint8
         bw.add("sample_dist", map_dist, "<f2")
         bw.add("snapshots", np.stack([to_u8(to_px(Cs)) for _, Cs in res.snapshots]), "u1")
         bw.add("neighbors", neigh_px, "u1")

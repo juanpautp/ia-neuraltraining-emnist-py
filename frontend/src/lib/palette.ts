@@ -38,7 +38,8 @@ export function clusterStyle(i: number): ClusterStyle {
     color: token(`c${c}`),
     colorVar: `var(--c${c})`,
     shape: SHAPES[Math.floor(i / 10) % SHAPES.length],
-    hollow: i >= 50,
+    // 50 combinaciones color×forma; cada 50 clústeres alterna relleno/hueco y luego repite (K hasta 300)
+    hollow: Math.floor(i / 50) % 2 === 1,
   };
 }
 

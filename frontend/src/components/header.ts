@@ -172,17 +172,7 @@ export function mountHeader(root: HTMLElement, manifest: Manifest, handlers: Hea
     h(
       "div",
       { class: "instrument__inner" },
-      h(
-        "div",
-        { class: "instrument__id" },
-        h("span", { class: "instrument__mark", "aria-hidden": "true" }),
-        h(
-          "p",
-          { class: "instrument__name" },
-          h("span", { class: "instrument__title", text: "Banco de ensayo" }),
-          subtitle,
-        ),
-      ),
+      h("div", { class: "instrument__id" }, h("p", { class: "instrument__name" }, subtitle)),
       h(
         "div",
         { class: "instrument__controls", role: "group", "aria-label": "Controles del experimento" },

@@ -31,10 +31,13 @@ LABEL_TOKENS = re.compile(r"\b(" + "y_" + "train|" + "y_" + "test)\\b")
 
 
 def test_backend_never_touches_labels():
-    """Regla académica: ni server.py ni engine.py importan ni nombran las etiquetas."""
+    """Regla académica: ni server.py ni engine.py importan ni nombran las etiquetas.
+
+    Única excepción (Fase 7): backend/supervised_engine.py, el motor KNN/MLP/auditoría.
+    """
     files = sorted((ROOT / "backend").glob("*.py"))
     assert {f.name for f in files} >= {"server.py", "engine.py"}
-    assert [f.name for f in files if LABEL_TOKENS.search(f.read_text())] == []
+    assert [f.name for f in files if f.name != "supervised_engine.py" and LABEL_TOKENS.search(f.read_text())] == []
 
 
 def test_backend_signatures_take_only_X():
@@ -74,7 +77,7 @@ def test_health_confirms_live_engine(client):
     h = client.get("/api/health").json()
     assert h["status"] == "ok" and h["engine"] == "live" and h["ready"] is True
     assert h["n_train"] == 112800 and h["labels_used"] is False and h["map_points"] == 6000
-    assert h["limits"]["k"] == [2, 80]
+    assert h["limits"]["k"] == [2, 300]
 
 
 @pytest.mark.parametrize("metric,space", [("euclidean", "raw_784d"), ("euclidean", "pca_50d"),
@@ -112,6 +115,18 @@ def test_run_streams_iterations_and_returns_frontend_package(client, metric, spa
     assert last_it == iters[-1]["iter"] and np.array(meta["snapshots"][-1]["xy"]).shape == (k, 2)
 
 
+def test_k_up_to_300_uses_uint16_labels(client):
+    """K=300 (> 256) exige etiquetas uint16 en el .bin y mantiene el layout que lee el frontend."""
+    ev = stream(client, {"k": 300, "metric": "euclidean", "space": "pca_50d", "max_iter": 5, "seed": 1, "sample_size": 10000})
+    assert ev[-1][0] == "done"
+    meta, raw = ev[-1][1]["meta"], base64.b64decode(ev[-1][1]["bin_b64"])
+    sec = meta["bin"]["sections"]
+    assert sec["sample_labels"]["dtype"] == "<u2" and len(meta["clusters"]) == 300
+    lab = np.frombuffer(raw, "<u2", 6000, sec["sample_labels"]["offset"])
+    assert lab.max() < 300 and lab.max() > 255
+    assert sec["neighbors"]["shape"] == [300, 6, 784]
+
+
 def test_full_run_reproduces_precomputed_artifact(client):
     """Con la muestra completa y seed=42 el motor en vivo reproduce artifacts/runs/raw_784d_k10."""
     ref_json = ROOT / "artifacts" / "runs" / "raw_784d_k10.json"
@@ -132,9 +147,9 @@ def test_full_run_reproduces_precomputed_artifact(client):
 
 
 @pytest.mark.parametrize("body", [
-    {"k": 1}, {"k": 81}, {"k": 5, "max_iter": 4}, {"k": 5, "max_iter": 101}, {"k": 5, "metric": "chebyshev"},
+    {"k": 1}, {"k": 301}, {"k": 5, "max_iter": 4}, {"k": 5, "max_iter": 101}, {"k": 5, "metric": "chebyshev"},
     {"k": 5, "space": "umap"}, {"k": 5, "metric": "cosine", "space": "pca_50d"},
-    {"k": 80, "sample_size": 1000, "metric": "euclidean", "max_iter": 5, "seed": -1},
+    {"k": 300, "sample_size": 1000, "metric": "euclidean", "max_iter": 5, "seed": -1},
     {"k": 5, "sample_size": 999999}, {"k": 5, "sample_size": 10},
 ])
 def test_invalid_parameters_are_rejected(client, body):

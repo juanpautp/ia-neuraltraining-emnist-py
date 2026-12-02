@@ -1,0 +1,148 @@
+/* Fase 7 — navegación por módulos, KNN, MLP y Comparativa. Solo tokens de DESIGN.md. */
+
+/* ------------------------------------------------------------ rutas */
+.route[hidden] { display: none; }
+.route { outline: none; }
+.intro__title:focus { outline: none; }
+.intro__title:focus-visible { outline: var(--focus-ring); outline-offset: var(--s-1); }
+#slot-knn, #slot-mlp, #slot-compare { display: grid; gap: var(--gutter); margin-bottom: var(--gutter); }
+
+/* ------------------------------------------------------------ barra de módulos (FIG. 00-A) */
+.modnav { border-bottom: var(--border); background: var(--paper); }
+.modnav__inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 0 var(--s-6);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+}
+.modnav__brand { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-2) 0; }
+.modnav__links { display: flex; flex-wrap: wrap; margin-left: var(--s-3); }
+.modnav__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--touch);
+  padding: 0 var(--s-4);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  transition: color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.modnav__link:hover { color: var(--ink); background: var(--paper-sunken); }
+.modnav__link[aria-current="page"] { color: var(--ink); border-bottom-color: var(--signal); }
+.modnav__num { color: var(--ink-3); font-size: var(--fs-micro); letter-spacing: .08em; }
+.modnav__link[aria-current="page"] .modnav__num { color: var(--signal); }
+.modnav .engine { margin-left: auto; }
+/* fuera de K-Means la cabecera solo lleva la barra de módulos */
+.instrument:not([data-route="kmeans"]) .instrument__inner { display: none; }
+.instrument:not([data-route="kmeans"]) { border-bottom: var(--border-strong); }
+@media (max-width: 899px) {
+  .modnav__inner { padding: 0 var(--s-5); }
+  .modnav__brand { flex-basis: 100%; padding-bottom: 0; }
+  .modnav__links { margin-left: calc(-1 * var(--s-4)); }
+  .modnav .engine { margin-left: 0; flex-basis: 100%; padding: 0 0 var(--s-2); }
+}
+@media (max-width: 639px) {
+  .modnav__inner { padding: 0 var(--s-4); }
+  .modnav__link { padding: 0 var(--s-3); }
+  .modnav__num { display: none; }
+  .modnav__links { margin-left: calc(-1 * var(--s-3)); }
+}
+
+/* ------------------------------------------------------------ KPIs y resultados de módulo */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--s-3) 0;
+  margin: 0;
+}
+.kpis .kpi:first-child { border-left: 0; padding-left: 0; }
+.kpis .kpi__label { white-space: normal; }
+.live__resulthead { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); }
+.kpis-slot, .conf-slot { min-width: 0; }
+.conf-slot { margin-top: var(--s-4); }
+.tag--ref { color: var(--ink-2); border-color: var(--grid-line); }
+.tag--live { color: var(--signal); border-color: var(--signal); }
+.dtable tr.is-live > th.model { box-shadow: inset 2px 0 0 var(--signal); }
+.dtable--conf2 th, .dtable--conf2 td { padding: var(--s-2) var(--s-3); }
+.dtable--conf2 .pair { font-size: var(--fs-md); }
+.model { align-items: start; }
+
+/* ------------------------------------------------------------ lienzo de KNN / MLP */
+.draw__pad.is-disabled .draw__canvas { cursor: not-allowed; opacity: .55; }
+.draw__pad.is-disabled .draw__empty { color: var(--ink-2); }
+.nbrs { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--glyph-cell), 1fr)); gap: var(--s-2); }
+.nbrs.is-scroll { max-height: calc(var(--glyph-cell) * 3 + var(--s-9)); overflow-y: auto; padding-right: var(--s-1); }
+.nbr { display: grid; gap: var(--s-1); justify-items: start; }
+.nbr .glyph { border: var(--border); }
+.nbr.is-vote .glyph { border: 2px solid var(--signal); }
+.nbr__cap { font-size: var(--fs-micro); color: var(--ink-2); letter-spacing: .04em; }
+.nbr__cap strong { font-size: var(--fs-sm); color: var(--ink); }
+.bars--top5 { max-width: 28rem; }
+.bars--top5 .bars__row { grid-template-columns: 2.5rem minmax(0, 1fr) 4.5rem; }
+
+/* ------------------------------------------------------------ curva de aprendizaje (MLP) */
+.curve { margin: 0; }
+.curve__legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: 0; }
+.curve__key { display: inline-flex; align-items: center; gap: var(--s-2); }
+.curve__key::before { content: ""; width: var(--s-5); height: 0; border-top: 2px solid var(--ink); }
+.curve__key--val::before { border-top: 2px dashed var(--ink-3); }
+.curve__key--acc::before { border-top-color: var(--signal); }
+.chart--curve { max-height: 20rem; }
+.chart--curve .line--loss { stroke: var(--ink); stroke-width: 1.75; }
+.chart--curve .line--val { stroke: var(--ink-3); stroke-dasharray: 5 3; }
+.chart--curve .line--acc { stroke: var(--signal); stroke-width: 1.75; }
+.chart--curve .pt--loss { fill: var(--ink); stroke: var(--paper-raised); }
+.chart--curve .pt--acc { fill: var(--signal); stroke: var(--paper-raised); }
+.ax__label--r { text-anchor: start; }
+
+/* ------------------------------------------------------------ comparativa */
+.cmp__filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
+.cmp__filters .label { margin-left: var(--s-3); }
+.cmp__filters .label:first-child { margin-left: 0; }
+.cmp__session { margin: 0 0 var(--s-3); font-size: var(--fs-xs); color: var(--ink-2); line-height: var(--lh-body); max-width: 90ch; }
+.cmp__legend { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.cmp__chip svg { flex: none; }
+.cmp__charts { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5) var(--gutter); }
+.cmp__charts.is-wide { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1200px) { .cmp__charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cmp__charts .cfig:nth-child(2) { grid-column: 1 / -1; order: 3; } }
+.cfig { margin: 0; display: grid; gap: var(--s-2); min-width: 0; }
+.cfig__cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); }
+.cfig__title { font-size: var(--fs-sm); font-weight: var(--fw-semi); }
+.cfig__plot { min-width: 0; overflow: hidden; }
+.chart--cmp { width: 100%; height: auto; max-width: 100%; }
+.chart--cmp .ax__label--row { text-anchor: end; fill: var(--ink-2); }
+.chart--cmp .ax__label--row.is-live { fill: var(--ink); font-weight: var(--fw-medium); }
+.chart--cmp .ax__label--val { fill: var(--ink); }
+.chart--cmp g[data-tip] { cursor: default; outline: none; }
+.chart--cmp g[data-tip]:focus-visible .bar, .chart--cmp g[data-tip]:focus-visible .dot { outline: var(--focus-ring); outline-offset: 2px; }
+.chart--cmp g[data-tip]:hover .bar, .chart--cmp g[data-tip]:hover .dot { stroke: var(--rule); stroke-width: 2; }
+.mk--kmeans { fill: var(--c1); }
+.mk--knn { fill: var(--c2); }
+.mk--mlp { fill: var(--c4); }
+.mk.is-live { stroke: var(--signal); stroke-width: 2; }
+.mk.dot:not(.is-live), .mk.bar:not(.is-live) { stroke: var(--paper-raised); stroke-width: 1; }
+.ctip {
+  position: absolute;
+  z-index: 5;
+  max-width: 22rem;
+  padding: var(--s-2) var(--s-3);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.cmp__chip[aria-pressed="true"] { border-color: var(--rule); background: var(--paper-raised); }
+.cmp__chip.is-off { background: var(--paper-sunken); }
+.draw__frame { user-select: none; -webkit-user-select: none; }

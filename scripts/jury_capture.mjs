@@ -103,9 +103,18 @@ async function shotEl(page, sel, name) {
   await page.locator(sel).first().screenshot({ path: join(OUT, `${name}.png`) });
 }
 
+/** Cambia de módulo por hash (#/kmeans, #/knn, #/mlp, #/comparativa) y espera a que su vista esté visible. */
+async function gotoRoute(page, route) {
+  await page.evaluate((r) => {
+    location.hash = `#/${r}`;
+  }, route);
+  await page.waitForFunction((r) => document.querySelector(`[data-route-view="${r}"]`)?.hidden === false, route);
+  await page.waitForTimeout(350);
+}
+
 /** Trazo real con el ratón/puntero sobre el lienzo (coordenadas en el espacio 280×280). */
-async function drawStroke(page, strokes) {
-  const box = await page.locator(".draw__canvas").boundingBox();
+async function drawStroke(page, strokes, sel = ".draw__canvas") {
+  const box = await page.locator(sel).first().boundingBox();
   const s = box.width / 280;
   for (const pts of strokes) {
     await page.mouse.move(box.x + pts[0][0] * s, box.y + pts[0][1] * s);
@@ -238,6 +247,7 @@ async function desktop(browser) {
   await scrollTo(page, "#slot-diagnostics");
   await shotEl(page, "[data-component=diagnostics]", "desktop-13-diagnostico");
 
+  await gotoRoute(page, "comparativa");
   await scrollTo(page, "#audit");
   await page.waitForSelector(".dtable", { timeout: 15000 });
   await page.waitForSelector(".icard", { timeout: 15000 });
@@ -245,15 +255,17 @@ async function desktop(browser) {
   await shot(page, "desktop-14-auditoria");
   await scrollTo(page, "#fig6-title", -40);
   await shotEl(page, "[aria-labelledby=fig6-title]", "desktop-15-comparador-metricas");
-  await page.click("[aria-labelledby=fig5-title] .seg__opt[data-value=cosine]");
+  await scrollTo(page, "#fig5a-title", -40);
+  await page.click('[data-component=comparison-table] [aria-label="Filtrar por métrica"] [data-value=cosine]');
   await page.waitForTimeout(200);
-  await shotEl(page, "[aria-labelledby=fig5-title]", "desktop-15b-tabla-filtro-coseno");
-  await page.click("[aria-labelledby=fig5-title] .seg__opt[data-value=all]");
+  await shotEl(page, "[data-component=comparison-table]", "desktop-15b-tabla-filtro-coseno");
+  await page.click('[data-component=comparison-table] [aria-label="Filtrar por métrica"] [data-value=all]');
   await scrollTo(page, "#fig7-title", -40);
   await shot(page, "desktop-15c-auditoria-clusteres");
 
   // video: no debe descargarse antes de abrir el modal; sin autoplay
   report.video = { requested_before_open: videoHits.length > 0 };
+  await gotoRoute(page, "kmeans");
   await scrollTo(page, "#lab");
   await page.click(".video-open");
   await page.waitForTimeout(600);
@@ -283,6 +295,7 @@ async function laptop(browser) {
   await scrollTo(page, "#slot-probe");
   await drawStroke(page, SEVEN);
   await shot(page, "laptop-03-lienzo");
+  await gotoRoute(page, "comparativa");
   await scrollTo(page, "#audit");
   await page.waitForSelector(".dtable", { timeout: 15000 });
   await page.waitForTimeout(300);
@@ -331,6 +344,7 @@ async function mobile(browser) {
   await page.waitForTimeout(900);
   await scrollTo(page, ".draw__out");
   await shot(page, "mobile-07b-lienzo-l1");
+  await gotoRoute(page, "comparativa");
   await scrollTo(page, "#audit");
   await page.waitForSelector(".dtable", { timeout: 15000 });
   await page.waitForTimeout(300);
@@ -452,6 +466,27 @@ async function engine(browser) {
   report.engine.cancel_msg = await page.locator(".live__msg").innerText();
   report.engine.after_cancel = await lab(); // sigue la corrida Manhattan anterior
 
+  // K=300 (límite ampliado en Fase 7): grilla con scroll interno, mapa y leyenda sin desbordar
+  await scrollTo(page, "#lab");
+  await page.fill("#live-k", "300");
+  await page.click("[data-component=live-runner] [data-value=euclidean]");
+  await page.click("[data-component=live-runner] [data-value='10000']");
+  await page.fill("#live-iter", "12");
+  await page.click("[data-component=live-runner] .live__run");
+  await page.waitForSelector(".live__msg.is-ok", { timeout: 120000 });
+  await page.waitForTimeout(600);
+  report.engine.k300 = await lab();
+  report.engine.k300.legend = await page.evaluate(() => document.querySelectorAll(".legend .chip").length);
+  report.engine.k300.grid_scroll = await page.evaluate(() => {
+    const g = document.querySelector(".cgrid-scroll");
+    return { scrolls: g.scrollHeight > g.clientHeight, client_h: g.clientHeight, page_h: document.documentElement.scrollHeight };
+  });
+  await scrollTo(page, "#slot-scatter");
+  await shot(page, "desktop-18c-live-k300");
+  await page.evaluate(() => { document.querySelector(".cgrid-scroll").scrollTop = 6000; });
+  await page.waitForTimeout(250);
+  await shotEl(page, "[data-component=centroid-grid]", "desktop-18d-live-k300-grilla");
+
   // volver a precalculados
   await page.click(".live__back");
   await page.waitForFunction(() => document.querySelectorAll(".ccell").length === 47, null, { timeout: 20000 });
@@ -480,6 +515,127 @@ async function engine(browser) {
   await mctx.close();
 }
 
+/* ------------------------------------------------------------ módulos (Fase 7) */
+const ROUTES = ["kmeans", "knn", "mlp", "comparativa"];
+
+async function modules(browser) {
+  const mode = await engineMode();
+  report.modules = { mode, desktop: {}, mobile: {} };
+  const viewports = [
+    ["desktop", { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }],
+    ["mobile", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }],
+  ];
+  for (const [vp, opts] of viewports) {
+    const out = report.modules[vp];
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    hook(page, `modules-${vp}`);
+    // enlace directo a #/mlp: la vista K-Means (oculta al montar) debe seguir sana al volver
+    await page.goto(`${URL}#/mlp`);
+    await page.waitForSelector("[data-component=mlp-runner]", { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector(".skeleton--plot") && document.querySelector(".plot__layer"));
+    await page.evaluate(() => document.fonts.ready);
+    out.deep_link = await page.evaluate(() => ({ hash: location.hash, current: document.querySelector(".modnav__link[aria-current=page]")?.dataset.route, title: document.title }));
+
+    for (const route of ROUTES) {
+      await gotoRoute(page, route);
+      if (route === "knn") await page.waitForSelector("[data-component=knn-runner] .kpi", { timeout: 15000 });
+      if (route === "mlp") await page.waitForSelector("[data-component=mlp-runner] .kpi", { timeout: 15000 });
+      if (route === "comparativa") await page.waitForSelector("[data-component=comparison-charts] svg", { timeout: 15000 });
+      out[route] = await page.evaluate((r) => ({
+        current: document.querySelector(".modnav__link[aria-current=page]")?.dataset.route,
+        h1: document.querySelector(`[data-route-view="${r}"] h1`)?.textContent?.trim().slice(0, 40),
+        visible_views: [...document.querySelectorAll("[data-route-view]")].filter((v) => !v.hidden).length,
+        header_rows: document.querySelector(".instrument__inner") ? getComputedStyle(document.querySelector(".instrument__inner")).display : "none",
+        plot_w: document.querySelector(".plot__layer")?.getBoundingClientRect().width ?? 0,
+      }), route);
+      out[route].audit = await audit(page);
+      await shot(page, `${vp}-m-${route}`);
+    }
+
+    if (mode === "offline") {
+      await gotoRoute(page, "knn");
+      out.offline = await page.evaluate(() => ({
+        engine: document.querySelector("[data-component=engine-status]")?.textContent,
+        knn_kpis: document.querySelectorAll("[data-component=knn-runner] .kpi").length,
+        knn_run_disabled: document.querySelector("[data-component=knn-runner] button[type=submit]")?.disabled,
+        knn_canvas: document.querySelector("[data-component=knn-probe] .draw__empty")?.textContent,
+        mlp_run_disabled: document.querySelector("[data-component=mlp-runner] button[type=submit]")?.disabled,
+      }));
+      await ctx.close();
+      continue;
+    }
+
+    // --- en vivo: K-Means K=100 → KNN → MLP → Comparativa (con auditoría post-hoc) ---
+    await gotoRoute(page, "kmeans");
+    await page.waitForSelector("[data-component=live-runner]:not([hidden])", { timeout: 10000 });
+    await page.fill("#live-k", "100");
+    await page.click("[data-component=live-runner] [data-value='10000']");
+    await page.click("[data-component=live-runner] .live__run");
+    await page.waitForSelector(".live__msg.is-ok", { timeout: 120000 });
+    out.kmeans_live = await page.evaluate(() => ({ cells: document.querySelectorAll(".ccell").length, map: document.querySelector("[data-component=scatter-2d] .readout")?.textContent?.trim() }));
+
+    await gotoRoute(page, "knn");
+    await page.fill("#knn-k", "7");
+    await page.click("[data-component=knn-runner] [data-value='20000']");
+    await page.click("[data-component=knn-runner] [data-value='2000']");
+    await page.click("[data-component=knn-runner] button[type=submit]");
+    await page.waitForSelector("[data-component=knn-runner] .live__msg.is-ok", { timeout: 120000 });
+    await scrollTo(page, "[data-component=knn-probe]");
+    await drawStroke(page, SEVEN, "[data-component=knn-probe] .draw__canvas");
+    await page.waitForFunction(() => document.querySelectorAll("[data-component=knn-probe] .nbr").length === 7, null, { timeout: 15000 });
+    out.knn_live = await page.evaluate(() => ({
+      kpis: [...document.querySelectorAll("[data-component=knn-runner] .kpi")].map((k) => k.textContent.replace(/\s+/g, " ")),
+      source: document.querySelector("[data-component=knn-runner] .tag--live")?.textContent,
+      winner: document.querySelector("[data-component=knn-probe] .winner")?.textContent?.replace(/\s+/g, " ").trim(),
+      neighbors: document.querySelectorAll("[data-component=knn-probe] .nbr").length,
+    }));
+    await shot(page, `${vp}-m-knn-live`);
+    out.knn_live.audit = await audit(page);
+
+    await gotoRoute(page, "mlp");
+    await page.fill("#mlp-epochs", "10");
+    await page.click("[data-component=mlp-runner] [data-value='20000']");
+    await page.click("[data-component=mlp-runner] button[type=submit]");
+    await page.waitForSelector("[data-component=mlp-runner] .live__msg.is-ok", { timeout: 180000 });
+    await scrollTo(page, "[data-component=mlp-probe]");
+    await drawStroke(page, A, "[data-component=mlp-probe] .draw__canvas");
+    await page.waitForFunction(() => document.querySelectorAll("[data-component=mlp-probe] .bars--top5 .bars__row").length === 5, null, { timeout: 15000 });
+    out.mlp_live = await page.evaluate(() => ({
+      kpis: [...document.querySelectorAll("[data-component=mlp-runner] .kpi")].map((k) => k.textContent.replace(/\s+/g, " ")),
+      curve_points: document.querySelectorAll("[data-component=mlp-runner] .chart--curve .line--acc").length,
+      epochs_read: document.querySelector("[data-component=mlp-runner] .live__readout .read__v")?.textContent,
+      top1: document.querySelector("[data-component=mlp-probe] .bars__row.is-win")?.textContent?.replace(/\s+/g, " ").trim(),
+    }));
+    await scrollTo(page, "[data-component=mlp-runner]");
+    await shotEl(page, "[data-component=mlp-runner]", `${vp}-m-mlp-live-curva`);
+    await shotEl(page, "[data-component=mlp-probe]", `${vp}-m-mlp-live-probe`);
+    out.mlp_live.audit = await audit(page);
+
+    await gotoRoute(page, "comparativa");
+    await page.waitForFunction(() => document.querySelectorAll("[data-component=comparison-table] tr.is-live").length === 3, null, { timeout: 10000 });
+    await scrollTo(page, "[data-component=comparison-table]");
+    await page.locator("[data-component=comparison-table] tr.is-live button", { hasText: "Auditar" }).click();
+    await page.waitForFunction(() => !document.querySelector("[data-component=comparison-table] tr.is-live button"), null, { timeout: 60000 });
+    out.comparativa_live = await page.evaluate(() => ({
+      live_rows: document.querySelectorAll("[data-component=comparison-table] tr.is-live").length,
+      live_markers: document.querySelectorAll("[data-component=comparison-charts] .mk.is-live").length,
+      session_note: document.querySelector(".cmp__session")?.textContent?.slice(0, 120),
+      kmeans_live_row: document.querySelector("[data-component=comparison-table] tr.is-live")?.textContent?.replace(/\s+/g, " ").trim().slice(0, 160),
+    }));
+    await shot(page, `${vp}-m-comparativa-live`);
+    await shotEl(page, "[data-component=comparison-charts]", `${vp}-m-comparativa-graficas`);
+    out.comparativa_live.audit = await audit(page);
+    // filtros y limpieza de la sesión
+    await page.click('[data-component=comparison-table] [aria-label="Filtrar por algoritmo"] [data-value=knn]');
+    out.comparativa_live.knn_only_rows = await page.evaluate(() => document.querySelectorAll("[data-component=comparison-table] tbody tr").length);
+    await page.click('[data-component=comparison-table] [aria-label="Filtrar por algoritmo"] [data-value=all]');
+    await page.click("[data-component=comparison-table] .btn--secondary");
+    out.comparativa_live.after_clear = await page.evaluate(() => document.querySelectorAll("[data-component=comparison-table] tr.is-live").length);
+    await ctx.close();
+  }
+}
+
 function hook(page, tag) {
   page.on("console", (m) => {
     if (m.type() === "error") report.console_errors.push(`${tag}: ${m.text().slice(0, 200)}`);
@@ -498,7 +654,7 @@ function hook(page, tag) {
 /* ------------------------------------------------------------ main */
 const browser = await chromium.launch();
 try {
-  for (const [name, fn] of [["desktop 1440×900", desktop], ["laptop 1024×768", laptop], ["móvil 390×844", mobile], ["reduced-motion", reducedMotion], ["motor en vivo", engine]]) {
+  for (const [name, fn] of [["desktop 1440×900", desktop], ["laptop 1024×768", laptop], ["móvil 390×844", mobile], ["reduced-motion", reducedMotion], ["motor en vivo", engine], ["módulos", modules]]) {
     await fn(browser);
     log(`${name}: capturas OK`);
   }
@@ -516,7 +672,7 @@ log(
     `modal: ${report.video?.dialog_open} · autoplay: ${report.video?.autoplay} · Esc cierra: ${report.video?.closed_by_esc} · ` +
     `cabecera px d/l/m: ${v.desktop?.header_px}/${v.laptop?.header_px}/${v.mobile?.header_px} · ` +
     `controles recortados d/l/m: ${v.desktop?.header_clipped}/${v.laptop?.header_clipped}/${v.mobile?.header_clipped} · ` +
-    `motor: ${report.engine?.mode} · ` +
+    `motor: ${report.engine?.mode} · rutas: ${ROUTES.filter((r) => report.modules?.desktop?.[r]?.audit?.overflow_px === 0 && report.modules?.mobile?.[r]?.audit?.overflow_px === 0).length}/4 sin overflow · ` +
     `títulos partidos: ${[...(v.desktop?.wrapped_titles ?? []), ...(v.laptop?.wrapped_titles ?? []), ...(v.mobile?.wrapped_titles ?? [])].length}`,
 );
 process.exit(report.console_errors.length ? 2 : 0);

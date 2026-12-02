@@ -330,7 +330,9 @@ export function mountScatter(slot: HTMLElement): void {
       const hot = isSel || c === hoverCentroid;
       ctx.globalAlpha = sel !== null && !hot ? 0.3 : 1;
       // radio 9 px del DESIGN en el lienzo completo; se reduce en lienzos estrechos (móvil)
-      const r = Math.max(5, Math.min(9, S / 64));
+      // con K > 64 (hasta 300 del motor en vivo) las dianas se encogen para no tapar los puntos
+      const kScale = run.meta.k <= 64 ? 1 : run.meta.k <= 150 ? 0.72 : 0.52;
+      const r = Math.max(hot ? 5 : 3.5, Math.min(9, S / 64) * kScale);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = token("paper");

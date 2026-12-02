@@ -9,40 +9,76 @@
     <title>Banco de ensayo · K-Means EMNIST</title>
   </head>
   <body>
-    <a class="skip-link" href="#lab">Saltar al laboratorio</a>
-    <header class="instrument" id="instrument" data-component="instrument-header"></header>
+    <a class="skip-link" href="#main">Saltar al contenido</a>
+    <header class="instrument" id="instrument" data-component="instrument-header" data-route="kmeans"></header>
 
     <main id="main" class="page">
-      <section class="intro" aria-labelledby="intro-title">
-        <p class="label">Proyecto final · Inteligencia artificial · EMNIST balanced</p>
-        <h1 class="intro__title" id="intro-title">Agrupar caracteres manuscritos sin mirar sus etiquetas</h1>
-        <p class="intro__lede">
-          K-Means recibe solo los píxeles (<span class="num">112&#8239;800 × 784</span>) y nunca las etiquetas
-          <span class="num">y</span>. Este banco de ensayo muestra cómo se forman los clústeres iteración a iteración,
-          qué representa cada centroide y dónde cae un carácter que dibujes tú. La comparación con modelos
-          supervisados vive aparte, al final, como auditoría.
-        </p>
-      </section>
+      <div class="route" id="route-kmeans" data-route-view="kmeans">
+        <section class="intro" aria-labelledby="intro-title">
+          <p class="label">Módulo 01 · Aprendizaje no supervisado · EMNIST balanced</p>
+          <h1 class="intro__title" id="intro-title" tabindex="-1">Agrupar caracteres manuscritos sin mirar sus etiquetas</h1>
+          <p class="intro__lede">
+            K-Means recibe solo los píxeles (<span class="num">112&#8239;800 × 784</span>) y nunca las etiquetas
+            <span class="num">y</span>. Este banco de ensayo muestra cómo se forman los clústeres iteración a iteración,
+            qué representa cada centroide y dónde cae un carácter que dibujes tú. Los modelos supervisados (KNN y MLP)
+            y su comparación viven en los otros módulos, aparte.
+          </p>
+        </section>
 
-      <section class="lab" id="lab" aria-labelledby="lab-title" tabindex="-1">
-        <div class="section-head">
-          <span class="section-head__num">§ 1</span>
-          <h2 class="section-head__title" id="lab-title">Laboratorio K-Means</h2>
-          <p class="section-head__note">No supervisado · ajustado solo con <span class="num">X_train</span></p>
-          <div class="section-head__tools" id="slot-engine"></div>
-          <div class="section-head__tools" id="slot-video"></div>
-        </div>
-        <div id="slot-live"></div>
-        <div class="lab-grid">
-          <div class="lab-grid__player" id="slot-player"></div>
-          <div class="lab-grid__map" id="slot-scatter"></div>
-          <div class="lab-grid__grid" id="slot-grid"></div>
-        </div>
-        <div id="slot-probe"></div>
-        <div id="slot-diagnostics"></div>
-      </section>
+        <section class="lab" id="lab" aria-labelledby="lab-title" tabindex="-1">
+          <div class="section-head">
+            <span class="section-head__num">§ 1</span>
+            <h2 class="section-head__title" id="lab-title">Laboratorio K-Means</h2>
+            <p class="section-head__note">No supervisado · ajustado solo con <span class="num">X_train</span></p>
+            <div class="section-head__tools" id="slot-video"></div>
+          </div>
+          <div id="slot-live"></div>
+          <div class="lab-grid">
+            <div class="lab-grid__player" id="slot-player"></div>
+            <div class="lab-grid__map" id="slot-scatter"></div>
+            <div class="lab-grid__grid" id="slot-grid"></div>
+          </div>
+          <div id="slot-probe"></div>
+          <div id="slot-diagnostics"></div>
+        </section>
+      </div>
 
-      <section class="audit" id="audit" aria-labelledby="audit-title" data-component="benchmark-audit"></section>
+      <div class="route" id="route-knn" data-route-view="knn" hidden>
+        <section class="intro" aria-labelledby="knn-title">
+          <p class="label">Módulo 02 · Aprendizaje supervisado · EMNIST balanced</p>
+          <h1 class="intro__title" id="knn-title" tabindex="-1">Clasificar por los vecinos reales más cercanos</h1>
+          <p class="intro__lede">
+            KNN no entrena: guarda las muestras con sus etiquetas y, para cada carácter nuevo, busca sus <span class="num">K</span>
+            vecinos exactos y vota. Aquí sí se usan las etiquetas, por definición; el motor supervisado vive aislado del de K-Means.
+          </p>
+        </section>
+        <div id="slot-knn"></div>
+      </div>
+
+      <div class="route" id="route-mlp" data-route-view="mlp" hidden>
+        <section class="intro" aria-labelledby="mlp-title">
+          <p class="label">Módulo 03 · Aprendizaje supervisado · EMNIST balanced</p>
+          <h1 class="intro__title" id="mlp-title" tabindex="-1">Una red que aprende época a época</h1>
+          <p class="intro__lede">
+            Perceptrón multicapa de una capa oculta (784 → H → 47, softmax) entrenado con Adam. Ajusta los hiperparámetros,
+            mira la curva de aprendizaje mientras entrena y dibuja un carácter para ver su Top-5 de probabilidades.
+          </p>
+        </section>
+        <div id="slot-mlp"></div>
+      </div>
+
+      <div class="route" id="route-comparativa" data-route-view="comparativa" hidden>
+        <section class="intro" aria-labelledby="cmp-title">
+          <p class="label">Módulo 04 · Referencia supervisada · no se usa en K-Means</p>
+          <h1 class="intro__title" id="cmp-title" tabindex="-1">Tres enfoques, una misma vara de medir</h1>
+          <p class="intro__lede">
+            Resultados precalculados de <span class="num">benchmark.json</span> junto a las corridas en vivo de esta sesión.
+            La pureza de K-Means se calcula post-hoc con etiquetas; el modelo nunca las vio al entrenar.
+          </p>
+        </section>
+        <div id="slot-compare"></div>
+        <section class="audit" id="audit" aria-labelledby="audit-title" data-component="benchmark-audit"></section>
+      </div>
     </main>
 
     <footer class="colophon" id="colophon"></footer>
