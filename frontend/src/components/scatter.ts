@@ -42,7 +42,7 @@ export function mountScatter(slot: HTMLElement): void {
   const brushBar = h("div", { class: "brushbar", "aria-live": "polite", hidden: true });
   const legend = h("div", { class: "legend", role: "group", "aria-label": "Leyenda: aislar clústeres" });
   const legendHead = h("div", { class: "legend__head" });
-  const srTable = h("table", { class: "sr-only" });
+  const srTable = h("table");
   const panel = h(
     "section",
     { class: "panel panel--map", "data-component": "scatter-2d", "aria-labelledby": "fig1-title" },
@@ -52,7 +52,8 @@ export function mountScatter(slot: HTMLElement): void {
     brushBar,
     legendHead,
     legend,
-    srTable,
+    // un <table> ignora el alto de .sr-only y alargaba la página con K grande: se oculta el contenedor
+    h("div", { class: "sr-only" }, srTable),
     h("p", {
       class: "panel__note",
       text: "Puntos coloreados por su asignación final; los centroides (dianas) siguen al reproductor con una estela de hasta 5 snapshots. Plano PCA(2) ajustado solo con X_train.",

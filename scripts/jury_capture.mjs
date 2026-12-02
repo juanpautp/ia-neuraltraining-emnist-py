@@ -137,6 +137,8 @@ async function audit(page) {
         return r.width > 0 && (r.width < 44 || r.height < 44);
       })
       .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}`);
+    // espacio desplazable por debajo del pie (p. ej. contenido oculto que aún ocupa alto)
+    const extra_px = Math.max(0, Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.querySelector("footer").getBoundingClientRect().bottom + scrollY)));
     const landmarks = ["header", "main", "footer"].filter((s) => document.querySelector(s)).length;
     const clipped = [...document.querySelectorAll(".instrument .seg__opt, .instrument .kpi, .formula__toggle")]
       .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > vw + 1).length;
@@ -145,7 +147,7 @@ async function audit(page) {
       .filter((e) => e.getBoundingClientRect().width > 0)
       .filter((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).lineHeight || "20") * 1.6)
       .map((e) => e.textContent?.trim().slice(0, 30));
-    return { overflow_px: overflow, header_clipped: clipped, small_targets: small.length, small_sample: [...new Set(small)].slice(0, 5), landmarks, header_px, wrapped_titles: wrapped };
+    return { overflow_px: overflow, extra_px, header_clipped: clipped, small_targets: small.length, small_sample: [...new Set(small)].slice(0, 5), landmarks, header_px, wrapped_titles: wrapped };
   });
 }
 
@@ -476,6 +478,7 @@ async function engine(browser) {
   await page.waitForSelector(".live__msg.is-ok", { timeout: 120000 });
   await page.waitForTimeout(600);
   report.engine.k300 = await lab();
+  report.engine.k300.extra_px = (await audit(page)).extra_px;
   report.engine.k300.legend = await page.evaluate(() => document.querySelectorAll(".legend .chip").length);
   report.engine.k300.grid_scroll = await page.evaluate(() => {
     const g = document.querySelector(".cgrid-scroll");
@@ -683,6 +686,7 @@ writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));
 const v = report.viewports;
 log(
   `errores consola: ${report.console_errors.length} · requests fallidos: ${report.failed_requests.length} · ` +
+    `espacio sobrante px d/m/K300/rutas: ${v.desktop?.extra_px}/${v.mobile?.extra_px}/${report.engine?.k300?.extra_px}/${Math.max(0, ...Object.values(report.modules ?? {}).flatMap((d) => Object.values(d).map((r) => r?.audit?.extra_px ?? 0)))} · ` +
     `overflow px d/l/m: ${v.desktop?.overflow_px}/${v.laptop?.overflow_px}/${v.mobile?.overflow_px} · ` +
     `targets<44 d/l/m: ${v.desktop?.small_targets}/${v.laptop?.small_targets}/${v.mobile?.small_targets} · ` +
     `reduced-motion --t-base=${report.reduced_motion?.t_base} · video precargado: ${report.video?.requested_before_open} · ` +

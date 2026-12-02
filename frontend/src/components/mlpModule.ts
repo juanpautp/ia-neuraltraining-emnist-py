@@ -75,9 +75,9 @@ function curveSVG(all: EpochRow[], total: number): string {
     ? `Curva de aprendizaje${all.length > rows.length ? ` (${rows.length} de ${all.length} épocas)` : ""}: época ${last.epoch} de ${total}, pérdida de entrenamiento ${fixed(last.train_loss, 3)}, accuracy de validación ${fixed(last.val_acc * 100, 1)} por ciento.`
     : "Curva de aprendizaje vacía: aparece al entrenar.";
   const table = rows.length
-    ? `<table class="sr-only"><caption>Pérdida y accuracy por época</caption><thead><tr><th>Época</th><th>Loss entrenamiento</th><th>Loss validación</th><th>Accuracy validación</th></tr></thead><tbody>${rows
+    ? `<div class="sr-only"><table><caption>Pérdida y accuracy por época</caption><thead><tr><th>Época</th><th>Loss entrenamiento</th><th>Loss validación</th><th>Accuracy validación</th></tr></thead><tbody>${rows
         .map((r) => `<tr><td>${r.epoch}</td><td>${fixed(r.train_loss, 4)}</td><td>${fixed(r.val_loss, 4)}</td><td>${fixed(r.val_acc, 4)}</td></tr>`)
-        .join("")}</tbody></table>`
+        .join("")}</tbody></table></div>`
     : "";
   return `<svg viewBox="0 0 ${W} ${H}" class="chart chart--curve" role="img" aria-label="${esc(label)}">${g}</svg>${table}`;
 }

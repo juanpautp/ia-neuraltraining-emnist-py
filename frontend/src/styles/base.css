@@ -44,6 +44,7 @@ table { border-collapse: collapse; }
   white-space: nowrap;
 }
 
+/* No usar directamente en <table>: ignora width/height y alarga la página; envolver en un contenedor. */
 .sr-only {
   position: absolute !important;
   width: 1px; height: 1px;
