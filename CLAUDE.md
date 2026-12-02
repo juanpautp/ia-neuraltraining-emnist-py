@@ -13,6 +13,7 @@ Proyecto final universitario de IA: laboratorio visual interactivo de **clusteri
 | `data/`      | Dataset cacheado. Ignorado por git.                                    |
 
 Entorno: `.venv/` con `uv` (Python 3.11); ejecutar con `.venv/bin/python`.
+Frontend: Vite + TypeScript sin framework (`npm --prefix frontend run dev` / `run build`). Lee `artifacts/` vía `/artifacts/*` (middleware en dev, copia a `dist/artifacts/` en build). Cada componente lleva `data-component="..."`.
 Sistema visual: `DESIGN.md` es la fuente única de verdad.
 
 ## Reglas permanentes

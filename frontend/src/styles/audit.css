@@ -1,0 +1,118 @@
+/* § 2 Auditoría supervisada — separada del laboratorio por regla gruesa (DESIGN.md §3, §9). */
+.audit {
+  margin-top: var(--s-8);
+  padding-top: var(--s-5);
+  border-top: var(--rule-heavy) solid var(--rule);
+}
+.audit__banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin-bottom: var(--s-6);
+}
+.audit__rule-label, .audit__flag {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.audit__rule-label { background: var(--ink); color: var(--paper); padding: var(--s-1) var(--s-2); }
+.audit__flag { color: var(--ink-2); border: var(--border-strong); padding: var(--s-1) var(--s-2); }
+
+.govern {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--s-2) var(--gutter);
+  padding: var(--s-4) var(--s-5);
+  border: var(--border);
+  border-left: var(--rule-heavy) solid var(--signal);
+  margin-bottom: var(--gutter);
+  background: var(--paper);
+}
+.govern > .label { grid-column: 1 / -1; }
+.govern__text { font-size: var(--fs-sm); color: var(--ink); max-width: 70ch; }
+.govern__facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+.govern__facts dd { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+@media (max-width: 1023px) { .govern { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 639px) { .govern { padding: var(--s-3) var(--s-4); } }
+
+.panel--audit { margin-bottom: var(--gutter); }
+.audit-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--gutter); align-items: start; }
+@media (max-width: 1023px) { .audit-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ------------------------------------------------------------ tabla densa */
+.table-wrap { overflow-x: auto; }
+.dtable { width: 100%; font-size: var(--fs-sm); border-radius: 0; }
+.dtable th, .dtable td { padding: var(--s-2) var(--s-3); border-bottom: var(--border); text-align: left; vertical-align: middle; }
+.dtable thead th {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  font-weight: var(--fw-medium);
+  border-bottom: var(--border-strong);
+  white-space: nowrap;
+}
+.dtable .is-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  white-space: nowrap;
+}
+.dtable .is-na { color: var(--ink-3); }
+.dtable .is-best { font-weight: var(--fw-semi); text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.dtable .unit { color: var(--ink-3); font-size: var(--fs-micro); }
+.dtable tbody tr.is-unsup:first-of-type th, .dtable tr.is-sup + tr.is-unsup > * { border-top: var(--border-strong); }
+.dtable tbody tr:hover { background: var(--paper); }
+.model { display: grid; gap: 2px; font-weight: var(--fw-medium); white-space: nowrap; }
+.model__note { font-size: var(--fs-micro); color: var(--ink-3); font-weight: var(--fw-regular); font-family: var(--font-mono); }
+.tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 2px var(--s-2);
+  border-radius: var(--radius);
+  border: var(--hairline) solid;
+  white-space: nowrap;
+}
+.tag--sup { color: var(--ink); border-color: var(--rule); }
+.tag--unsup { color: var(--ok); border-color: var(--ok); }
+
+/* ------------------------------------------------------------ confusiones */
+.pair { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-lg); font-weight: var(--fw-medium); white-space: nowrap; }
+.pair__arrow { color: var(--signal); font-size: var(--fs-sm); }
+.conf { display: inline-flex; align-items: center; gap: var(--s-2); justify-content: flex-end; }
+.conf__track { width: var(--s-7); height: 6px; background: var(--paper-sunken); }
+.conf__fill { display: block; height: 100%; background: var(--ink-2); }
+.conf__v { min-width: 5ch; text-align: right; }
+.conf__n { display: block; font-size: var(--fs-micro); color: var(--ink-3); }
+
+/* ------------------------------------------------------------ clústeres ilustrativos */
+.icards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+.skeleton--cards { grid-column: 1 / -1; }
+.icard { border: var(--border); padding: var(--s-3); display: grid; gap: var(--s-3); background: var(--paper-raised); }
+.icard__top { display: grid; grid-template-columns: auto 1fr; gap: var(--s-3); align-items: start; }
+.icard__top .glyph { border: var(--border); }
+.icard__id { display: grid; gap: 2px; min-width: 0; }
+.icard__c { display: inline-flex; align-items: center; gap: var(--s-1); font-size: var(--fs-micro); color: var(--ink-2); }
+.icard__group { font-size: var(--fs-lg); font-weight: var(--fw-medium); line-height: var(--lh-tight); }
+.icard__n { font-size: var(--fs-micro); color: var(--ink-3); }
+.comp { display: grid; gap: 3px; }
+.comp__row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) 3.5rem; gap: var(--s-2); align-items: center; }
+.comp__cls { font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.comp__track { height: 6px; background: var(--paper-sunken); }
+.comp__fill { display: block; height: 100%; background: var(--ink-3); }
+.comp__fill.is-group { background: var(--ink); }
+.comp__v { font-size: var(--fs-micro); text-align: right; color: var(--ink-2); }
+.dnote { display: block; }
+.dnote + .dnote { margin-top: var(--s-1); }
+.dtable--conf th, .dtable--conf td { padding: var(--s-2); }
