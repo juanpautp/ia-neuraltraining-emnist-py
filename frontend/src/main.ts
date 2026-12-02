@@ -60,7 +60,8 @@ function showLive({ run, params, elapsedS }: LiveResult): void {
     id: m.id, family: "kmeans", at: Date.now(), metric: run.metric, space: m.space, k: m.k,
     name: `${m.algorithm === "k-medians" ? "K-Medians" : m.algorithm === "spherical-kmeans" ? "Spherical K-Means" : "K-Means"} K=${m.k} · ${m.space}`,
     n_fit: m.live?.n_fit ?? 0, fit_time_s: m.metrics.time_s, n_iter: m.metrics.n_iter, converged: m.metrics.converged,
-    silhouette: m.metrics.silhouette, davies_bouldin: m.metrics.davies_bouldin, model_size_bytes: kmeansBytes(m.k, m.space), audit: null,
+    inertia_784d: m.metrics.inertia_784d, silhouette: m.metrics.silhouette, silhouette_sample_size: m.metrics.silhouette_sample_size,
+    davies_bouldin: m.metrics.davies_bouldin, model_size_bytes: kmeansBytes(m.k, m.space), audit: null,
   });
   requestSeq++; // cancela cualquier carga precalculada que siga en vuelo
   set({

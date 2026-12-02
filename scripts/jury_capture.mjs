@@ -450,7 +450,7 @@ async function engine(browser) {
   report.engine.manhattan = await lab();
 
   // validación de entradas y cancelación
-  await page.fill("#live-k", "99");
+  await page.fill("#live-k", "301");
   await page.click("[data-component=live-runner] .live__run");
   report.engine.invalid_msg = await page.locator(".live__msg").innerText();
   await page.fill("#live-k", "20");
@@ -486,6 +486,8 @@ async function engine(browser) {
   await page.evaluate(() => { document.querySelector(".cgrid-scroll").scrollTop = 6000; });
   await page.waitForTimeout(250);
   await shotEl(page, "[data-component=centroid-grid]", "desktop-18d-live-k300-grilla");
+  await scrollTo(page, "#slot-diagnostics");
+  await shotEl(page, "[data-component=diagnostics]", "desktop-18e-live-diagnostico");
 
   // volver a precalculados
   await page.click(".live__back");
@@ -511,6 +513,11 @@ async function engine(browser) {
   await shotEl(m, "[data-component=live-runner]", "mobile-10-live-resultado");
   await scrollTo(m, "#slot-grid");
   await shot(m, "mobile-11-live-grilla");
+  await scrollTo(m, "#slot-diagnostics");
+  await shotEl(m, "[data-component=diagnostics]", "mobile-12-live-diagnostico");
+  await m.locator("[data-component=diagnostics] .live-mark").first().tap();
+  report.engine.diag_tip = await m.locator("[data-component=diagnostics] .ctip").innerText();
+  await shotEl(m, "[data-component=diagnostics] .diag", "mobile-13-live-diagnostico-tooltip");
   report.viewports.engine_mobile = await audit(m);
   await mctx.close();
 }

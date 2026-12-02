@@ -149,3 +149,11 @@
 - Landmarks: `header`, `main`, `section[aria-labelledby]`, `footer`. Visualizaciones con `role="img"` + `aria-label` descriptivo y una tabla/lista alternativa oculta visualmente.
 - 390px: una columna; el mapa 2D ocupa el ancho completo, centroides en 3 columnas, reproductor en dos filas, sin scroll horizontal.
 - Sección de benchmark: tabla densa (`--border`, números mono alineados a la derecha, mejor valor en negrita con subrayado `--signal`), siempre rotulada como **supervisada** y separada del laboratorio.
+
+## 10. Diagnóstico no supervisado (FIG. 04)
+
+- Tres gráficas (codo, Silhouette, Davies-Bouldin) de **288px de alto**, dibujadas al ancho real de su columna: 3 por fila (≥1200px), 2+1 (768–1199px), 1 por fila (<768px).
+- Curvas precalculadas: líneas de 1.5px diferenciadas por color, trazo discontinuo y marcador.
+- Corridas **en vivo**: marcador `--signal` (forma de su variante; la activa con anillo) y rótulo `K=… (EN VIVO)` en caja `--signal-wash` con borde `--signal` y texto `--ink`. Tooltip mono con las métricas exactas; radio de captura 22px y foco por teclado.
+- El eje K se amplía para incluirlas; por encima de K=100 pasa a escala logarítmica, rotulada en el eje.
+- Codo con ajuste en N < n_train: inercia media por muestra × n_train, marcador **hueco** y valor precedido de `≈`; el tooltip indica la N medida.

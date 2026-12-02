@@ -569,15 +569,34 @@
 }
 
 /* ============================================================ diagnóstico */
-.diag-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); }
-@media (max-width: 1023px) { .diag-grid { grid-template-columns: minmax(0, 1fr); } }
-.diag { display: grid; gap: var(--s-2); }
+.diag-host { position: relative; }
+.diag-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-6) var(--gutter); }
+@media (max-width: 1199px) {
+  .diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diag:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 767px) { .diag-grid { grid-template-columns: minmax(0, 1fr); } }
+.diag { display: grid; gap: var(--s-2); align-content: start; min-width: 0; }
 .diag__cap { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s-3); align-items: baseline; }
 .diag__title { font-size: var(--fs-sm); font-weight: var(--fw-semi); }
 .diag__hint { grid-column: 1; }
 .diag__now { grid-column: 2; grid-row: 1 / span 2; font-size: var(--fs-lg); font-weight: var(--fw-medium); color: var(--signal); align-self: center; }
 .diag__unit { font-size: var(--fs-xs); color: var(--ink-3); }
+.diag__sub { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--ink-2); }
+.diag__sub.is-live { color: var(--ink); }
+.diag__plot { min-width: 0; }
 .chart { width: 100%; height: auto; overflow: visible; }
+.chart--diag { display: block; max-width: 100%; }
+.diag-host .ctip { max-width: min(26rem, 100%); }
+.live-pt { fill: var(--signal); stroke: var(--paper-raised); stroke-width: 1.5; }
+.live-pt.is-rescaled { fill: var(--paper-raised); stroke: var(--signal); stroke-width: 2.5; }
+.live-ring { fill: none; stroke: var(--signal); stroke-width: 1; }
+.live-lead { stroke: var(--signal); stroke-width: 1; }
+.live-tag { fill: var(--signal-wash); stroke: var(--signal); stroke-width: 1; }
+.live-tag.is-active { stroke: var(--rule); }
+.live-tag__text { font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-medium); fill: var(--ink); pointer-events: none; }
+.live-mark { outline: none; }
+.live-mark:focus-visible .live-pt { stroke: var(--rule); stroke-width: 3; }
 .chart .ax__grid { stroke: var(--grid-line); stroke-width: 1; shape-rendering: crispEdges; }
 .chart .ax__cursor, .diag-legend .ax__cursor { stroke: var(--signal); stroke-width: 1; stroke-dasharray: 3 2; }
 .line { fill: none; stroke-width: 1.5; }

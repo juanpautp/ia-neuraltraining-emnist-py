@@ -17,7 +17,10 @@ export interface KmeansEntry {
   fit_time_s: number;
   n_iter: number;
   converged: boolean;
+  /** Σ‖x − c‖² en píxeles sobre las `n_fit` muestras del ajuste (FIG. 04). */
+  inertia_784d: number;
   silhouette: number;
+  silhouette_sample_size: number;
   davies_bouldin: number;
   /** Bytes del modelo: centroides (+ PCA 50D si el espacio es pca_50d). */
   model_size_bytes: number;
