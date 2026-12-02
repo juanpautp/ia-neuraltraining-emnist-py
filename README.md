@@ -22,6 +22,10 @@ data/nist/gzip.zip ──► ml/download_emnist.py ──► data/emnist_balance
                                    ▼
             frontend/  (Vite + TypeScript, sin framework de UI)
             scripts/jury_capture.mjs · scripts/render_convergence_video.mjs
+
+   Fase 6 (opcional, en vivo):  frontend ── /api (proxy de Vite) ──► backend/server.py (FastAPI + SSE)
+                                                                      └─ backend/engine.py ► ml/kmeans_scratch.py
+                                                                         (solo X_train en memoria; sin etiquetas)
 ```
 
 | Carpeta | Contenido |
@@ -29,7 +33,8 @@ data/nist/gzip.zip ──► ml/download_emnist.py ──► data/emnist_balance
 | `ml/` | Descarga y orientación de EMNIST, K-Means desde cero (K-Means++ y Lloyd), experimentos, benchmark y tests. |
 | `artifacts/` | Salidas versionadas que consume la UI: centroides por snapshot, proyección 2D, métricas y auditoría. |
 | `frontend/` | Laboratorio web. Lee `artifacts/` con un cargador perezoso: los `.bin` se leen con los offset, dtype y shape exactos del JSON. |
-| `scripts/` | Capturas de auditoría visual (Playwright) y render del video de convergencia (Playwright + ffmpeg). |
+| `backend/` | Motor K-Means en vivo (Fase 6): `server.py` (FastAPI + SSE) y `engine.py` (carga `X_train` una vez, ajusta con los parámetros del usuario y empaqueta la corrida en el formato de `artifacts/`). |
+| `scripts/` | Capturas de auditoría visual (Playwright), render del video de convergencia (Playwright + ffmpeg) y `dev_live.mjs` (backend + frontend juntos). |
 | `exports/` | `convergence.mp4` para diapositivas. |
 
 - **K-Means** (`ml/kmeans_scratch.py`): inicialización K-Means++ y Lloyd full-batch en NumPy, con historial por iteración (inercia, Δ y cambios de asignación) y snapshots de centroides. `n_init=1`, `seed=42`, `tol=1e-4`, `max_iter=100`.
@@ -58,6 +63,50 @@ data/nist/gzip.zip ──► ml/download_emnist.py ──► data/emnist_balance
    - `ml/test_kmeans.py::test_variants_have_no_labels_and_converge_monotone[euclidean|cosine|manhattan]` comprueba, en las tres variantes, que la firma solo recibe `X`, que el objetivo es monótono no creciente y que la corrida converge. Otros tests verifican las reglas de actualización (centroides de norma 1 y medianas por coordenada en el punto fijo) y la exactitud de la búsqueda L1 con poda.
 4. **Reproducción verificada.** La auditoría vuelve a entrenar K-Means sin etiquetas con la configuración de `manifest.json` y comprueba que coincide con los artefactos de la Fase 1 (diferencia relativa de inercia ≤ 1.3e-13 en las 4 corridas auditadas y 100 % de acuerdo en las 6 000 asignaciones del mapa).
 
+## Ejecutar K-Means en vivo (Fase 6)
+
+El laboratorio funciona 100 % con `artifacts/`. Si además levantas el motor local, aparece el panel **Ejecutar en vivo** (`data-component="live-runner"`) para entrenar K-Means con parámetros propios y ver correr cada iteración. Sin el motor, la página solo muestra el indicador discreto `MOTOR LOCAL: OFFLINE (MODO ARTEFACTOS)` y nada más cambia.
+
+**Backend + frontend juntos** (desde la raíz; requiere `.venv` con `requirements.txt` y `data/emnist_balanced.npz`):
+
+```bash
+npm run dev:live
+```
+
+Equivale a `npm --prefix frontend run dev:live`. Con `--preview` (`node scripts/dev_live.mjs --preview`) sirve el build de producción en `:4173`. **Dos terminales**, si lo prefieres:
+
+```bash
+.venv/bin/python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000
+```
+
+```bash
+npm --prefix frontend run dev
+```
+
+Vite reenvía `/api/*` a `127.0.0.1:8000` (otra dirección: `LIVE_API=http://host:puerto`). Al volver a la pestaña del navegador, la app vuelve a consultar el motor, así que puedes levantarlo después. Un despliegue estático sin backend puede compilarse con `VITE_LIVE=off` para no consultar `/api/health`.
+
+| Endpoint | Función |
+|---|---|
+| `GET /api/health` | `{"status":"ok","engine":"live", n_train, limits, …}` cuando `X_train` ya está en memoria. |
+| `POST /api/kmeans/run` | Corrida en vivo; responde `text/event-stream` (SSE). `409` si ya hay una en curso, `422` si un parámetro es inválido. |
+
+Parámetros de `POST /api/kmeans/run` (JSON):
+
+| Campo | Valores | Por defecto |
+|---|---|---|
+| `k` | entero 2–80 (libre, no limitado a los K precalculados) | — |
+| `metric` | `euclidean` · `cosine` · `manhattan` | `euclidean` |
+| `space` | `raw_784d` · `pca_50d` (`pca_50d` solo con `euclidean`) | `raw_784d` |
+| `max_iter` | 5–100 | 40 |
+| `seed` | entero ≥ 0 | 42 |
+| `sample_size` | 1 000–112 800 (10 000, 30 000, 60 000 o completo en la UI) | 30 000 |
+
+Eventos SSE: `start` (configuración efectiva) · `iter` (`iter`, `inertia`, `delta`, `changed`, `converged` y `xy` con la posición 2D de los centroides en el plano del mapa) · `phase` (cálculo de métricas) · `done` (paquete `{meta, bin_b64}`) · `error` / `cancelled`. Cerrar la conexión (botón **Detener**) aborta el ajuste en la siguiente iteración.
+
+`done` trae lo mismo que una corrida de `artifacts/runs/`: centroides 28×28 por snapshot, etiquetas de los 6 000 puntos del mapa, Silhouette muestreado (10 000 puntos; 3 000 con Manhattan, cuyo coste es O(n²·784)), Davies-Bouldin, inercia en píxeles, histogramas por clúster y los 6 vecinos reales más cercanos a cada centroide. Por eso `centroid-grid`, `scatter-2d`, `iteration-player` y `draw-probe` lo muestran sin cambios y, al terminar, **Volver a precalculados** restaura la vista de `artifacts/`. Detalles de la muestra: el ajuste usa `sample_size` imágenes aleatorias de `X_train` (determinadas por `seed`); los 6 000 puntos del mapa y el lienzo de dibujo se asignan a los centroides finales; inercia, Silhouette y vecinos se miden sobre esa muestra. Con `sample_size=112800` y `seed=42` el motor reproduce exactamente `artifacts/runs/{space}_{metric}_k{k}` (`ml/test_live_api.py` lo comprueba para `raw_784d_k10`).
+
+**Regla académica.** `backend/` solo lee la clave `X_train` de `data/emnist_balanced.npz`; el ajuste llama a `kmeans_scratch.fit(X, …)`, que no acepta etiquetas, y `ml/test_live_api.py::test_backend_never_touches_labels` falla si `backend/*.py` nombra las etiquetas de entrenamiento o de test. La Fase 1 (`n_init=1`) y los artefactos no cambian.
+
 ## Reproducir el flujo completo
 
 Requisitos: Python 3.11 con [`uv`](https://docs.astral.sh/uv/), Node ≥ 20 y `ffmpeg` (`brew install ffmpeg`).
@@ -84,7 +133,7 @@ uv venv --python 3.11 .venv && uv pip install -q -r requirements.txt
 .venv/bin/python ml/benchmark_audit.py
 ```
 
-4. **Tests:**
+4. **Tests** (incluye `ml/test_live_api.py`, el motor en vivo):
 
 ```bash
 .venv/bin/python -m pytest ml -q
@@ -120,6 +169,8 @@ node scripts/render_convergence_video.mjs --run raw_784d_k20 --seconds 10 --fps 
 node scripts/jury_capture.mjs
 ```
 
+   Con el backend apagado comprueba el modo artefactos (indicador `OFFLINE`, panel oculto, sin errores de consola). Con el backend activo (`npm run jury:live` lo exige) ejecuta además una corrida con K=15 desde el panel y verifica que `centroid-grid`, `scatter-2d`, `iteration-player` y `draw-probe` la reciben, la cancelación y el regreso a los precalculados.
+
 ## Componentes de la UI (`data-component`)
 
 Cada componente raíz lleva un atributo `data-component` estable. Así se puede seleccionar y probar variantes visuales A/B/C en vivo con el editor de **Impeccable** en el navegador, sin tocar el resto de la página:
@@ -132,6 +183,8 @@ Cada componente raíz lleva un atributo `data-component` estable. Así se puede 
 | `[data-component="iteration-player"]` | Reproductor de iteraciones: pasos, velocidad 0.5×–4×, slider accesible, lectura ITER/INERCIA/Δ/CAMBIOS, sparkline y sello CONVERGIDO. |
 | `[data-component="draw-probe"]` | Lienzo "Dibuja y agrupa": entrada 28×28 con el protocolo EMNIST, Top-3 de distancias con la fórmula de la métrica activa (L2, 1 − cos o L1), ejemplos reales y proyección en el mapa. |
 | `[data-component="diagnostics"]` | Curvas del codo (`inertia_784d`), Silhouette y Davies-Bouldin por K y espacio. |
+| `[data-component="live-runner"]` | Panel «Ejecutar en vivo» (solo con el motor activo): K, métrica, espacio, `max_iter`, semilla y tamaño de muestra; progreso `ITER`/`INERCIA`/`Δ`/`CAMBIOS` iteración a iteración; **Ejecutar K-Means**, **Detener** y **Volver a precalculados**. |
+| `[data-component="engine-status"]` | Indicador discreto `MOTOR LOCAL: ACTIVO` / `OFFLINE (MODO ARTEFACTOS)` en la cabecera del laboratorio. |
 | `[data-component="benchmark-audit"]` | Auditoría supervisada separada: tabla MLP vs KNN vs K-Means con filtro por métrica, comparador de métricas (KNN L2/L1/coseno y K-Means vs Spherical vs K-Medians), confusiones y clústeres ilustrativos. |
 
 El video de convergencia se abre desde un botón discreto en la cabecera del laboratorio. Se muestra en un `<dialog>`: no se descarga ni se reproduce hasta que se abre.

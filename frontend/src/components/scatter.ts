@@ -688,7 +688,7 @@ export function mountScatter(slot: HTMLElement): void {
     const sc = state.scatter;
     const run = state.run;
     if (!sc || !run) return;
-    readout.textContent = `${int(sc.meta.n_points)} PTS · ${run.meta.space} · ${METRICS[run.metric].short} · K=${run.meta.k}`;
+    readout.textContent = `${int(sc.meta.n_points)} PTS · ${run.meta.space} · ${METRICS[run.metric].short} · K=${run.meta.k}${state.live ? " · EN VIVO" : ""}`;
   }
 
   new ResizeObserver(() => layout()).observe(plot.parentElement as HTMLElement);

@@ -1,0 +1,14 @@
+{
+  "name": "emnist-kmeans-lab-root",
+  "private": true,
+  "description": "Atajos de la raíz: laboratorio K-Means sobre EMNIST (frontend/ + backend/ + ml/).",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "dev:live": "node scripts/dev_live.mjs",
+    "dev:backend": ".venv/bin/python -m uvicorn backend.server:app --host 127.0.0.1 --port 8000",
+    "build": "npm --prefix frontend run build",
+    "test": ".venv/bin/python -m pytest ml -q",
+    "jury": "npm --prefix frontend run jury",
+    "jury:live": "npm --prefix frontend run jury:live"
+  }
+}

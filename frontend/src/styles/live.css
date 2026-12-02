@@ -1,0 +1,109 @@
+/* Fase 6 — motor en vivo: indicador del motor y panel "Ejecutar en vivo" (FIG. 00-B). Solo tokens de DESIGN.md. */
+
+/* ------------------------------------------------------------ indicador (discreto) */
+.engine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.engine__dot {
+  width: var(--s-2);
+  height: var(--s-2);
+  flex: none;
+  border: var(--hairline) solid var(--ink-3);
+  background: transparent;
+}
+.engine[data-engine="online"] .engine__dot { background: var(--ok); border-color: var(--ok); }
+.engine[data-engine="running"] .engine__dot { background: var(--signal); border-color: var(--signal); }
+.engine[data-engine="online"] .engine__text { color: var(--ink); }
+@media (max-width: 639px) { .engine { white-space: normal; } }
+
+/* ------------------------------------------------------------ panel */
+#slot-live:not(:empty) { margin-bottom: var(--gutter); }
+.panel--live.is-running { border-top-color: var(--signal); }
+
+.live__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-4) var(--s-5);
+}
+.field { display: grid; gap: var(--s-1); min-width: 0; }
+.field__label { cursor: default; }
+.field__wrap { display: flex; align-items: center; gap: var(--s-2); }
+.field__input {
+  width: 7ch;
+  min-width: 6.5rem;
+  min-height: var(--touch);
+  padding: 0 var(--s-3);
+  border: var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+.field--seed .field__input { width: 11ch; }
+.field__input:hover:not(:disabled) { background: var(--paper-sunken); }
+.field__input:disabled { opacity: .4; cursor: not-allowed; }
+.field__hint { font-size: var(--fs-micro); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.field .seg { max-width: 100%; }
+
+.live__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+.live__msg {
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+.live__msg:empty { display: none; }
+.live__msg.is-ok { color: var(--ok); }
+.live__msg.is-error {
+  color: var(--ink);
+  background: var(--signal-wash);
+  border-left: 2px solid var(--signal);
+  padding: var(--s-2) var(--s-3);
+}
+
+.live__progress {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  padding-top: var(--s-3);
+  border-top: var(--border);
+}
+.progress {
+  height: var(--s-2);
+  border: var(--border);
+  background: var(--paper-sunken);
+  overflow: hidden;
+}
+.progress__fill { height: 100%; width: 0; background: var(--ink); }
+.panel--live.is-running .progress__fill { background: var(--signal); }
+.live__readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+}
+.live__note { margin-top: var(--s-4); }
+
+@media (max-width: 639px) {
+  .live__fields { flex-direction: column; align-items: stretch; gap: var(--s-3); }
+  .field .seg { display: flex; }
+  .field .seg .seg__opt { flex: 1; min-width: 0; padding: 0 var(--s-1); }
+  .live__actions .btn { flex: 1 1 auto; }
+  .live__readout { gap: var(--s-3) var(--s-4); }
+}
+
+.live__readout .stamp.is-off, .live__readout .spark:empty { display: none; }

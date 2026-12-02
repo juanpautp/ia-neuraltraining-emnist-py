@@ -7,6 +7,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/lab.css";
 import "./styles/audit.css";
+import "./styles/live.css";
 
 import type { Manifest, Metric, Space } from "./data/types";
 import { loadManifest, loadRun, loadScatter, prefetchRun } from "./data/loader";
@@ -22,24 +23,47 @@ import { mountDrawProbe } from "./components/drawProbe";
 import { mountDiagnostics } from "./components/diagnostics";
 import { mountBenchmark } from "./components/benchmark";
 import { mountVideoModal } from "./components/videoModal";
+import { mountLiveRunner } from "./components/liveRunner";
+import type { LiveResult } from "./data/live";
 
 let requestSeq = 0;
+/** Última selección precalculada (a la que vuelve «Volver a precalculados»). */
+const precomputed = { space: state.space, k: state.k, metric: state.metric };
 
 async function selectRun(space: Space, k: number, metric: Metric = state.metric): Promise<void> {
   const seq = ++requestSeq;
+  Object.assign(precomputed, { space, k, metric });
   set({ space, k, metric, loading: true, playing: false, error: null });
   try {
     const run = await loadRun(space, k, metric);
     if (seq !== requestSeq) return;
     const keepSel = state.selected !== null && state.selected < run.meta.k ? state.selected : null;
     const isolated = new Set([...state.isolated].filter((c) => c < run.meta.k));
-    set({ run, iter: lastIter(run), selected: keepSel, isolated, loading: false });
+    set({ run, live: null, iter: lastIter(run), selected: keepSel, isolated, loading: false });
     // precarga la alternativa más probable durante la demo: otra métrica con el mismo K
     if (metric === "euclidean") prefetchRun(space === "raw_784d" ? "pca_50d" : "raw_784d", k);
     for (const m of ["euclidean", "cosine", "manhattan"] as Metric[]) if (m !== metric) prefetchRun("raw_784d", k, m);
   } catch (err) {
     if (seq === requestSeq) set({ loading: false, error: String(err) });
   }
+}
+
+/** Inyecta una corrida del motor en vivo: mismos paneles que una precalculada, marcada como EN VIVO. */
+function showLive({ run, params, elapsedS }: LiveResult): void {
+  requestSeq++; // cancela cualquier carga precalculada que siga en vuelo
+  set({
+    space: run.meta.space,
+    k: run.meta.k,
+    metric: run.metric,
+    run,
+    live: { params, elapsedS },
+    iter: lastIter(run),
+    playing: false,
+    selected: null,
+    isolated: new Set(),
+    loading: false,
+    error: null,
+  });
 }
 
 function colophon(root: HTMLElement, m: Manifest): void {
@@ -85,6 +109,11 @@ async function boot(): Promise<void> {
   mountDiagnostics(slots.diag, manifest);
   mountBenchmark(qs("#audit"));
   mountVideoModal(qs("#slot-video"));
+  // si el backend no responde, el panel queda oculto y todo sigue desde artifacts/
+  mountLiveRunner(qs("#slot-engine"), qs("#slot-live"), {
+    onResult: showLive,
+    onBack: () => void selectRun(precomputed.space, precomputed.k, precomputed.metric),
+  });
   colophon(qs("#colophon"), manifest);
 
   await Promise.all([loadScatter().then((scatter) => set({ scatter })), selectRun(state.space, state.k)]);

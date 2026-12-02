@@ -1,3 +1,4 @@
+import type { LiveParams } from "../data/live";
 import type { Metric, RunData, ScatterData, Space } from "../data/types";
 
 export interface Probe {
@@ -12,11 +13,18 @@ export interface Probe {
   pulseAt: number;
 }
 
+/** Corrida en vivo (Fase 6) que se está mostrando; null = corrida precalculada de artifacts/. */
+export interface LiveInfo {
+  params: LiveParams;
+  elapsedS: number;
+}
+
 export interface State {
   space: Space;
   metric: Metric;
   k: number;
   run: RunData | null;
+  live: LiveInfo | null;
   scatter: ScatterData | null;
   loading: boolean;
   error: string | null;
@@ -40,6 +48,7 @@ export const state: State = {
   metric: "euclidean",
   k: 47,
   run: null,
+  live: null,
   scatter: null,
   loading: true,
   error: null,

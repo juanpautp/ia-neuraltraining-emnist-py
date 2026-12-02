@@ -64,7 +64,8 @@ function chart(def: ChartDef, manifest: Manifest, k: number, space: Space, metri
     g += `<line x1="${sx(kk)}" x2="${sx(kk)}" y1="${m.t + ih}" y2="${m.t + ih + 4}" class="ax__tick"/>`;
     g += `<text x="${sx(kk)}" y="${m.t + ih + 16}" text-anchor="middle" class="ax__label${kk === k ? " is-current" : ""}">${kk}</text>`;
   }
-  g += `<line x1="${sx(k)}" x2="${sx(k)}" y1="${m.t}" y2="${m.t + ih}" class="ax__cursor"/>`;
+  // K de una corrida en vivo fuera del rango precalculado: sin cursor (no hay curva donde apoyarlo)
+  if (k >= ks[0] && k <= ks[ks.length - 1]) g += `<line x1="${sx(k)}" x2="${sx(k)}" y1="${m.t}" y2="${m.t + ih}" class="ax__cursor"/>`;
   g += `<rect x="${m.l + 0.5}" y="${m.t + 0.5}" width="${iw - 1}" height="${ih - 1}" class="ax__frame"/>`;
   g += `<text x="${W - m.r}" y="${H - 4}" text-anchor="end" class="ax__title">K</text>`;
 

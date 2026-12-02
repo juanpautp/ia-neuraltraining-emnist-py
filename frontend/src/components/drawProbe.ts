@@ -305,7 +305,7 @@ export function mountDrawProbe(slot: HTMLElement): void {
     panel.classList.toggle("has-probe", !!probe);
     if (run) {
       const info = METRICS[run.metric];
-      runTag.textContent = `${run.meta.space} · ${info.short} · K=${run.meta.k}`;
+      runTag.textContent = `${run.meta.space} · ${info.short} · K=${run.meta.k}${state.live ? " · EN VIVO" : ""}`;
       formulaNote.replaceChildren(h("span", { text: `${info.algorithm} · ` }), h("span", { class: "draw__formula-expr", text: info.distance }));
       if (note)
         note.textContent =

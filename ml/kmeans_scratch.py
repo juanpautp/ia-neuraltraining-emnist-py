@@ -252,7 +252,7 @@ def _history_row(it, inertia, prev, changed, converged):
 
 # ------------------------------------------------------------------------ Lloyd ---
 def _fit_once(X, k, rng, x_sq, max_iter, tol, batch_size, snap_iters, init_centers=None,
-              metric="euclidean"):
+              metric="euclidean", on_iter=None):
     n = len(X)
     t0 = time.perf_counter()
     if init_centers is not None:
@@ -281,6 +281,8 @@ def _fit_once(X, k, rng, x_sq, max_iter, tol, batch_size, snap_iters, init_cente
             # full-batch: punto fijo (changed==0) o mejora < tol; mini-batch: 2 épocas seguidas
             converged = changed == 0 or calm >= (2 if batch_size else 1)
         history.append(_history_row(it, inertia, prev_inertia, changed, converged))
+        if on_iter is not None:  # transmisión en vivo; puede lanzar una excepción para abortar
+            on_iter(history[-1], C)
         if it in snap_iters or converged or it == max_iter:
             snaps.append((it, C.copy()))
         if converged or it == max_iter:
@@ -304,8 +306,13 @@ def _fit_once(X, k, rng, x_sq, max_iter, tol, batch_size, snap_iters, init_cente
 
 def fit(X: np.ndarray, k: int, *, seed: int = 0, n_init: int = 1, max_iter: int = 100,
         tol: float = 1e-4, batch_size: int | None = None, snapshot_iters=None,
-        init_centers: np.ndarray | None = None, metric: str = "euclidean") -> KMeansResult:
+        init_centers: np.ndarray | None = None, metric: str = "euclidean",
+        on_iter=None) -> KMeansResult:
     """Ajusta K-Means sobre `X` (n, d). NO acepta etiquetas, por diseño.
+
+    on_iter(row, centers): opcional; se invoca tras cada asignación con la fila del historial y los
+    centroides vigentes (solo lectura: copiar si se conservan). Sirve para transmitir el progreso;
+    si lanza una excepción, el ajuste se aborta. Con n_init > 1 se invoca en todas las siembras.
 
     metric: "euclidean" (K-Means), "cosine" (Spherical K-Means; X se normaliza por fila y los
     centroides devueltos tienen norma 1) o "manhattan" (K-Medians). La inercia es el objetivo
@@ -326,7 +333,7 @@ def fit(X: np.ndarray, k: int, *, seed: int = 0, n_init: int = 1, max_iter: int 
     for r in range(1 if init_centers is not None else n_init):
         s = seed + r
         res = _fit_once(X, k, np.random.default_rng(s), x_sq, max_iter, tol, batch_size, snap,
-                        init_centers, metric)
+                        init_centers, metric, on_iter)
         res.seed = s
         if best is None or res.inertia < best.inertia:
             best = res

@@ -3,3 +3,7 @@ scipy>=1.13
 scikit-learn>=1.5
 pillow>=10
 pytest>=8
+# Fase 6: motor en vivo (backend/)
+fastapi>=0.115
+uvicorn>=0.30
+httpx>=0.27  # TestClient de FastAPI

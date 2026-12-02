@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:live": "node ../scripts/dev_live.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "jury": "node ../scripts/jury_capture.mjs",
+    "jury:live": "node ../scripts/jury_capture.mjs --live",
     "video": "node ../scripts/render_convergence_video.mjs"
   },
   "devDependencies": {

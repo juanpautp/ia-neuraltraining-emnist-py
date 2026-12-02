@@ -2,11 +2,14 @@
 /**
  * Capturas reales para /jury (Playwright + Chromium headless) sobre el build de producción.
  *
- *   node scripts/jury_capture.mjs [--no-build] [--port 4173]
+ *   node scripts/jury_capture.mjs [--no-build] [--port 4173] [--live]
  *
  * 1. `npm run build` en frontend/ (salvo --no-build) y `vite preview` en segundo plano.
  * 2. Desktop 1440×900, laptop 1024×768 y móvil 390×844: capturas de cada componente y estado.
  * 3. Registra errores de consola, requests fallidos, overflow horizontal y targets < 44 px.
+ * 4. Motor en vivo (Fase 6): con el backend apagado verifica el modo artefactos (indicador OFFLINE, panel
+ *    oculto, sin errores); con el backend activo (o `--live`, que lo exige) ejecuta K=15 desde el panel
+ *    y comprueba que centroid-grid, scatter-2d, iteration-player y draw-probe reciben la corrida.
  * Salida: .jury/*.png y .jury/report.json. Una línea de resumen por paso (sin logs de progreso).
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -24,6 +27,7 @@ const { chromium } = require("playwright");
 const args = process.argv.slice(2);
 const PORT = Number(args[args.indexOf("--port") + 1]) || 4173;
 const URL = `http://127.0.0.1:${PORT}/`;
+const REQUIRE_LIVE = args.includes("--live");
 const log = (msg) => console.log(`[jury] ${msg}`);
 
 /* ------------------------------------------------------------ servidor */
@@ -167,8 +171,8 @@ async function desktop(browser) {
   await page.keyboard.press("End");
   await page.waitForTimeout(450);
 
-  // hover sobre el mapa (tooltip con miniatura real)
-  await scrollTo(page, "#lab");
+  // hover sobre el mapa (tooltip con miniatura real); con el panel en vivo arriba, el mapa queda más abajo
+  await scrollTo(page, "#slot-scatter");
   const plot = await page.locator(".plot__layer--top").boundingBox();
   let tipShown = false;
   for (let dy = 0; dy < 200 && !tipShown; dy += 6) {
@@ -303,7 +307,7 @@ async function mobile(browser) {
   await page.waitForTimeout(200);
   await shot(page, "mobile-01b-formula-abierta");
   await page.tap(".formula__toggle");
-  await scrollTo(page, "#lab");
+  await scrollTo(page, "#slot-scatter");
   await shot(page, "mobile-02-mapa");
   await scrollTo(page, "#slot-player");
   await page.tap("[data-component=iteration-player] .btn--primary");
@@ -348,12 +352,144 @@ async function reducedMotion(browser) {
   await ctx.close();
 }
 
+
+/* ------------------------------------------------------------ motor en vivo (Fase 6) */
+async function engineMode() {
+  try {
+    const r = await fetch(`${URL}api/health`, { headers: { Accept: "application/json" } });
+    const j = await r.json();
+    return j.engine === "live" ? "live" : "offline";
+  } catch {
+    return "offline";
+  }
+}
+
+async function engine(browser) {
+  const mode = await engineMode();
+  report.engine = { mode };
+  if (REQUIRE_LIVE && mode !== "live") throw new Error("--live exige el backend en 127.0.0.1:8000 (npm run dev:backend)");
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  hook(page, "engine");
+  await page.goto(URL);
+  await ready(page);
+  const status = () => page.locator("[data-component=engine-status]").innerText();
+  const panelVisible = () => page.locator("[data-component=live-runner]").isVisible();
+  const lab = async () =>
+    page.evaluate(() => ({
+      cells: document.querySelectorAll(".ccell").length,
+      map: document.querySelector("[data-component=scatter-2d] .readout")?.textContent?.trim() ?? "",
+      iter: document.querySelector("[data-component=iteration-player] .read__v")?.textContent?.trim() ?? "",
+      sub: document.querySelector(".instrument__sub")?.textContent?.trim() ?? "",
+      tag: document.querySelector("[data-component=draw-probe] .panel__aside")?.textContent?.trim() ?? "",
+    }));
+
+  if (mode === "offline") {
+    await page.waitForFunction(() => /OFFLINE/.test(document.querySelector("[data-component=engine-status]")?.textContent ?? ""));
+    report.engine.status = await status();
+    report.engine.panel_visible = await panelVisible();
+    report.engine.lab = await lab();
+    await scrollTo(page, "#lab");
+    await shotEl(page, "#lab .section-head", "desktop-17-motor-offline");
+    await ctx.close();
+    return;
+  }
+
+  // --- en vivo: K=15 desde el panel ---
+  await page.waitForSelector("[data-component=live-runner]:not([hidden])", { timeout: 10000 });
+  report.engine.status = await status();
+  await scrollTo(page, "#lab");
+  await shotEl(page, "[data-component=live-runner]", "desktop-17-live-reposo");
+  await page.fill("#live-k", "15");
+  await page.click("[data-component=live-runner] .live__run");
+  await page.waitForSelector(".live__msg.is-ok", { timeout: 120000 });
+  await page.waitForTimeout(500);
+  report.engine.k15 = await lab();
+  report.engine.k15_msg = await page.locator(".live__msg").innerText();
+  report.engine.k15_player_rows = await page.evaluate(() => document.querySelectorAll(".slider__tick").length);
+  await scrollTo(page, "#lab");
+  await shot(page, "desktop-18-live-resultado");
+  await shotEl(page, "[data-component=live-runner]", "desktop-18b-live-panel");
+
+  // el lienzo dibuja contra los centroides nuevos (14 dígitos del trazo = clúster de la corrida en vivo)
+  await scrollTo(page, "#slot-probe");
+  await drawStroke(page, A);
+  await page.waitForFunction(() => /EN VIVO/.test(document.querySelector("[data-component=draw-probe] .panel__aside")?.textContent ?? ""));
+  report.engine.probe = await page.evaluate(() => document.querySelector(".winner")?.textContent?.replace(/\s+/g, " ").trim());
+  await shotEl(page, "[data-component=draw-probe]", "desktop-19-live-lienzo");
+
+  // reproductor sobre la corrida en vivo
+  await scrollTo(page, "#slot-player");
+  await page.click("[data-component=iteration-player] [aria-label^='Reiniciar']");
+  await page.waitForTimeout(300);
+  await shotEl(page, "[data-component=iteration-player]", "desktop-19b-live-player-iter0");
+
+  // segunda corrida (Manhattan, 10 000 puntos): se captura a mitad del avance
+  await scrollTo(page, "#lab");
+  await page.click("[data-component=live-runner] [data-value=manhattan]");
+  await page.click("[data-component=live-runner] [data-value='10000']");
+  await page.click("[data-component=live-runner] .live__run");
+  await page.waitForFunction(() => /^0[1-9]\//.test(document.querySelector(".live__readout .read__v")?.textContent ?? ""), null, { timeout: 60000 });
+  report.engine.running_text = await status();
+  await shotEl(page, "[data-component=live-runner]", "desktop-20-live-en-curso");
+  await page.waitForSelector(".live__msg.is-ok", { timeout: 180000 });
+  report.engine.manhattan = await lab();
+
+  // validación de entradas y cancelación
+  await page.fill("#live-k", "99");
+  await page.click("[data-component=live-runner] .live__run");
+  report.engine.invalid_msg = await page.locator(".live__msg").innerText();
+  await page.fill("#live-k", "20");
+  await page.click("[data-component=live-runner] [data-value=raw_784d]");
+  await page.click("[data-component=live-runner] [data-value=euclidean]");
+  await page.click("[data-component=live-runner] [data-value='112800']");
+  await page.fill("#live-iter", "100");
+  await page.click("[data-component=live-runner] .live__run");
+  await page.waitForSelector(".live__stop:not([hidden])");
+  await page.waitForTimeout(400);
+  await page.click(".live__stop");
+  await page.waitForFunction(() => /detenida/.test(document.querySelector(".live__msg")?.textContent ?? ""), null, { timeout: 30000 });
+  report.engine.cancel_msg = await page.locator(".live__msg").innerText();
+  report.engine.after_cancel = await lab(); // sigue la corrida Manhattan anterior
+
+  // volver a precalculados
+  await page.click(".live__back");
+  await page.waitForFunction(() => document.querySelectorAll(".ccell").length === 47, null, { timeout: 20000 });
+  report.engine.back = await lab();
+  await page.waitForTimeout(300);
+  report.viewports.engine_desktop = await audit(page);
+  await ctx.close();
+
+  // móvil: panel en vivo sin overflow y con targets ≥ 44 px
+  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const m = await mctx.newPage();
+  hook(m, "engine-mobile");
+  await m.goto(URL);
+  await ready(m);
+  await m.waitForSelector("[data-component=live-runner]:not([hidden])");
+  await scrollTo(m, "#lab");
+  await shotEl(m, "[data-component=live-runner]", "mobile-09-live-reposo");
+  await m.tap("[data-component=live-runner] [data-value='10000']");
+  await m.tap("[data-component=live-runner] .live__run");
+  await m.waitForSelector(".live__msg.is-ok", { timeout: 120000 });
+  await scrollTo(m, "#lab");
+  await shotEl(m, "[data-component=live-runner]", "mobile-10-live-resultado");
+  await scrollTo(m, "#slot-grid");
+  await shot(m, "mobile-11-live-grilla");
+  report.viewports.engine_mobile = await audit(m);
+  await mctx.close();
+}
+
 function hook(page, tag) {
   page.on("console", (m) => {
     if (m.type() === "error") report.console_errors.push(`${tag}: ${m.text().slice(0, 200)}`);
   });
   page.on("pageerror", (e) => report.console_errors.push(`${tag}: ${String(e).slice(0, 200)}`));
-  page.on("requestfailed", (r) => report.failed_requests.push(`${tag}: ${r.url()} ${r.failure()?.errorText ?? ""}`));
+  page.on("requestfailed", (r) => {
+    // «Detener» cancela a propósito el flujo SSE de la corrida en vivo
+    if (r.url().includes("/api/kmeans/run") && r.failure()?.errorText === "net::ERR_ABORTED") return;
+    report.failed_requests.push(`${tag}: ${r.url()} ${r.failure()?.errorText ?? ""}`);
+  });
   page.on("response", (r) => {
     if (r.status() >= 400) report.failed_requests.push(`${tag}: ${r.url()} HTTP ${r.status()}`);
   });
@@ -362,7 +498,7 @@ function hook(page, tag) {
 /* ------------------------------------------------------------ main */
 const browser = await chromium.launch();
 try {
-  for (const [name, fn] of [["desktop 1440×900", desktop], ["laptop 1024×768", laptop], ["móvil 390×844", mobile], ["reduced-motion", reducedMotion]]) {
+  for (const [name, fn] of [["desktop 1440×900", desktop], ["laptop 1024×768", laptop], ["móvil 390×844", mobile], ["reduced-motion", reducedMotion], ["motor en vivo", engine]]) {
     await fn(browser);
     log(`${name}: capturas OK`);
   }
@@ -380,6 +516,7 @@ log(
     `modal: ${report.video?.dialog_open} · autoplay: ${report.video?.autoplay} · Esc cierra: ${report.video?.closed_by_esc} · ` +
     `cabecera px d/l/m: ${v.desktop?.header_px}/${v.laptop?.header_px}/${v.mobile?.header_px} · ` +
     `controles recortados d/l/m: ${v.desktop?.header_clipped}/${v.laptop?.header_clipped}/${v.mobile?.header_clipped} · ` +
+    `motor: ${report.engine?.mode} · ` +
     `títulos partidos: ${[...(v.desktop?.wrapped_titles ?? []), ...(v.laptop?.wrapped_titles ?? []), ...(v.mobile?.wrapped_titles ?? [])].length}`,
 );
 process.exit(report.console_errors.length ? 2 : 0);

@@ -70,11 +70,17 @@ export function segmented<T extends string | number>(
 }
 
 export function syncSegmented(group: HTMLElement, value: string | number, disabled: Set<string> = new Set()): void {
-  for (const b of group.querySelectorAll<HTMLButtonElement>(".seg__opt")) {
+  const opts = [...group.querySelectorAll<HTMLButtonElement>(".seg__opt")];
+  for (const b of opts) {
     const on = b.dataset.value === String(value);
     b.setAttribute("aria-checked", String(on));
     b.tabIndex = on ? 0 : -1;
     b.disabled = disabled.has(b.dataset.value ?? "");
+  }
+  // sin opción marcada (p. ej. K=15 de una corrida en vivo): el grupo conserva una parada de tabulador
+  if (!opts.some((b) => b.tabIndex === 0)) {
+    const first = opts.find((b) => !b.disabled);
+    if (first) first.tabIndex = 0;
   }
 }
 
@@ -147,6 +153,7 @@ export function mountHeader(root: HTMLElement, manifest: Manifest, handlers: Hea
   desktopFormula.addEventListener("change", syncOpen);
   formula.addEventListener("toggle", () => root.classList.toggle("has-formula-open", formula.open && !desktopFormula.matches));
 
+  const subtitle = h("span", { class: "instrument__sub label", text: `K-Means · ${manifest.dataset}` });
   const kpis = h(
     "dl",
     { class: "instrument__kpis", "aria-live": "polite" },
@@ -173,7 +180,7 @@ export function mountHeader(root: HTMLElement, manifest: Manifest, handlers: Hea
           "p",
           { class: "instrument__name" },
           h("span", { class: "instrument__title", text: "Banco de ensayo" }),
-          h("span", { class: "instrument__sub label", text: `K-Means · ${manifest.dataset}` }),
+          subtitle,
         ),
       ),
       h(
@@ -204,17 +211,21 @@ export function mountHeader(root: HTMLElement, manifest: Manifest, handlers: Hea
     fDist.textContent = info.distance;
     fUpd.textContent = info.update;
     root.classList.toggle("is-loading", state.loading);
+    const live = state.live && state.run ? state.run.meta : null;
+    root.classList.toggle("is-live", !!live);
+    subtitle.textContent = live ? `K-Means · corrida en vivo · n=${int(live.live?.n_fit ?? 0)}` : `K-Means · ${manifest.dataset}`;
     const entry = manifest.runs.find((r) => r.space === state.space && r.k === state.k && runMetric(r) === state.metric);
-    if (!entry) return;
-    const m = entry.metrics;
+    const m = live ? live.metrics : entry?.metrics;
+    if (!m) return;
     const dist = state.metric === "euclidean" ? "euclídea" : state.metric === "cosine" ? "1 − cos" : "L1";
-    setKpi("kpi-inertia", sci(m.inertia_784d), `${int(m.inertia_784d)} (Σ‖x − c‖² en píxeles, comparable entre métricas)`);
+    const scope = live ? `; suma sobre la muestra de ajuste (${int(m.n_fit ?? 0)} puntos)` : "";
+    setKpi("kpi-inertia", sci(m.inertia_784d), `${int(m.inertia_784d)} (Σ‖x − c‖² en píxeles${live ? "" : ", comparable entre métricas"})${scope}`);
     setKpi("kpi-sil", fixed(m.silhouette, 4), `distancia ${dist}; muestra de ${int(m.silhouette_sample_size)} puntos; mayor es mejor`);
     setKpi("kpi-db", fixed(m.davies_bouldin, 3), `distancia ${dist}; menor es mejor`);
     setKpi("kpi-iter", `${m.n_iter}${m.converged ? "" : "+"}`, m.converged ? "convergió" : "alcanzó max_iter");
   };
   render();
   subscribe((_, changed) => {
-    if (changed.has("k") || changed.has("space") || changed.has("metric") || changed.has("loading")) render();
+    if (changed.has("k") || changed.has("space") || changed.has("metric") || changed.has("loading") || changed.has("live") || changed.has("run")) render();
   });
 }
