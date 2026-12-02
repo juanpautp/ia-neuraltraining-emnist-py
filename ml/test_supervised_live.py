@@ -119,6 +119,30 @@ def test_knn_run_and_predict(client, digit, metric):
     assert all(y_train[n["index"]] == n["label"] for n in p["neighbors"])
 
 
+@pytest.mark.parametrize("metric", ["euclidean", "manhattan", "cosine"])
+def test_knn_k_up_to_300_limits_thumbnails_but_votes_with_all(client, digit, metric):
+    """K=300 es válido: el voto usa los 300 vecinos, pero solo los 20 más cercanos llevan miniatura."""
+    r = client.post("/api/knn/run", json={"k": 300, "metric": metric, "train_size": 5000, "test_size": 300})
+    assert r.status_code == 200 and r.json()["hyperparameters"]["k"] == 300
+    p = client.post("/api/knn/predict", json={"pixels": digit}).json()
+    assert p["k"] == 300 and len(p["neighbors"]) == 300
+    assert p["thumbs_shown"] == 20 and np.frombuffer(base64.b64decode(p["thumbs_b64"]), np.uint8).size == 20 * 784
+    assert sum(v["count"] for v in p["votes"]) <= 300 and p["votes"][0]["count"] >= p["votes"][-1]["count"]
+    d = [n["dist"] for n in p["neighbors"]]
+    assert d == sorted(d)
+    # con K pequeño se devuelven tantas miniaturas como vecinos
+    client.post("/api/knn/run", json={"k": 6, "metric": metric, "train_size": 5000, "test_size": 300})
+    q = client.post("/api/knn/predict", json={"pixels": digit}).json()
+    assert q["thumbs_shown"] == 6 and np.frombuffer(base64.b64decode(q["thumbs_b64"]), np.uint8).size == 6 * 784
+
+
+def test_param_limits_at_the_boundaries():
+    """Topes nuevos: k ≤ 300 y epochs ≤ 5000 (un valor más → 422, comprobado arriba)."""
+    import server
+
+    assert server.KnnParams(k=300).k == 300 and server.MlpParams(epochs=5000).epochs == 5000
+
+
 def test_knn_l1_equals_bruteforce_on_subset(client):
     """El KNN L1 del motor (con poda) coincide con L1 por fuerza bruta sobre el mismo subconjunto."""
     import server
@@ -135,7 +159,7 @@ def test_knn_l1_equals_bruteforce_on_subset(client):
 
 
 @pytest.mark.parametrize("body", [
-    {"k": 0}, {"k": 51}, {"metric": "chebyshev"}, {"train_size": 10}, {"test_size": 99999}, {"train_size": 999999},
+    {"k": 0}, {"k": 301}, {"metric": "chebyshev"}, {"train_size": 10}, {"test_size": 99999}, {"train_size": 999999},
 ])
 def test_knn_invalid_parameters(client, body):
     assert client.post("/api/knn/run", json=body).status_code == 422
@@ -167,7 +191,7 @@ def test_mlp_streams_epochs_and_activates_model(client, digit):
 
 
 def test_mlp_rejects_bad_params_and_divergence(client):
-    for body in ({"hidden_units": 4}, {"lr": 0}, {"lr": 5}, {"epochs": 0}, {"epochs": 101}, {"batch_size": 8}):
+    for body in ({"hidden_units": 4}, {"lr": 0}, {"lr": 5}, {"epochs": 0}, {"epochs": 5001}, {"batch_size": 8}):
         assert client.post("/api/mlp/run", json=body).status_code == 422
     ev = sse(client, "/api/mlp/run", {"hidden_units": 32, "lr": 1.0, "epochs": 3, "batch_size": 64, "train_size": 1000})
     assert ev[-1][0] in {"done", "error"}  # lr=1.0 puede divergir: debe terminar con un evento, no colgarse

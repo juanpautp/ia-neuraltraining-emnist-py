@@ -68,7 +68,7 @@ class KnnParams(BaseModel):
 class MlpParams(BaseModel):
     hidden_units: int = Field(default=256, ge=8, le=1024)
     lr: float = Field(default=1e-3, gt=0, le=1.0)
-    epochs: int = Field(default=15, ge=1, le=100)
+    epochs: int = Field(default=15, ge=1, le=5000)
     batch_size: int = Field(default=256, ge=16, le=4096)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
     train_size: int = Field(default=50000, ge=1000, le=112800)

@@ -23,7 +23,17 @@ const BATCH = [64, 128, 256, 512];
 const TRAIN_SIZES = [20000, 50000, 112800];
 
 /** Curva de aprendizaje: pérdida (eje izquierdo) y accuracy de validación (eje derecho) por época. */
-function curveSVG(rows: EpochRow[], total: number): string {
+/** Con miles de épocas el SVG se submuestrea (≤ MAX_POINTS puntos, siempre con la primera y la última). */
+const MAX_POINTS = 300;
+export function sampleRows(rows: EpochRow[], max = MAX_POINTS): EpochRow[] {
+  if (rows.length <= max) return rows;
+  const out: EpochRow[] = [];
+  for (let i = 0; i < max; i++) out.push(rows[Math.round((i * (rows.length - 1)) / (max - 1))]);
+  return out;
+}
+
+function curveSVG(all: EpochRow[], total: number): string {
+  const rows = sampleRows(all);
   const W = 640;
   const H = 260;
   const m = { l: 48, r: 48, t: 16, b: 36 };
@@ -62,7 +72,7 @@ function curveSVG(rows: EpochRow[], total: number): string {
     g += `<circle cx="${x(last.epoch)}" cy="${yL(last.train_loss)}" r="3.5" class="pt pt--loss"/><circle cx="${x(last.epoch)}" cy="${yA(last.val_acc)}" r="3.5" class="pt pt--acc"/>`;
   }
   const label = last
-    ? `Curva de aprendizaje: época ${last.epoch} de ${total}, pérdida de entrenamiento ${fixed(last.train_loss, 3)}, accuracy de validación ${fixed(last.val_acc * 100, 1)} por ciento.`
+    ? `Curva de aprendizaje${all.length > rows.length ? ` (${rows.length} de ${all.length} épocas)` : ""}: época ${last.epoch} de ${total}, pérdida de entrenamiento ${fixed(last.train_loss, 3)}, accuracy de validación ${fixed(last.val_acc * 100, 1)} por ciento.`
     : "Curva de aprendizaje vacía: aparece al entrenar.";
   const table = rows.length
     ? `<table class="sr-only"><caption>Pérdida y accuracy por época</caption><thead><tr><th>Época</th><th>Loss entrenamiento</th><th>Loss validación</th><th>Accuracy validación</th></tr></thead><tbody>${rows
@@ -110,7 +120,7 @@ export function mountMlp(slot: HTMLElement): void {
   });
   for (const s of [hiddenSeg, batchSeg, trainSeg]) s.classList.add("seg--sm");
   const lr = numberField("Learning rate", { id: "mlp-lr", min: 0.00001, max: 1, step: "any", value: p.lr, hint: "1e-5–1" }, "field--lr");
-  const epochs = numberField("Épocas", { id: "mlp-epochs", min: 1, max: 100, value: p.epochs, hint: "5–40 típico" }, "field--iter");
+  const epochs = numberField("Épocas", { id: "mlp-epochs", min: 1, max: 5000, value: p.epochs, hint: "1–5000" }, "field--iter");
   const seed = numberField("Semilla", { id: "mlp-seed", min: 0, max: 2147483647, value: p.seed, hint: "entero" }, "field--seed");
 
   const runBtn = h("button", { type: "submit", class: "btn btn--primary", text: "Entrenar en vivo" });
@@ -177,6 +187,16 @@ export function mountMlp(slot: HTMLElement): void {
   function renderChart(): void {
     chart.innerHTML = curveSVG(rows, totalEpochs);
   }
+  // con épocas muy rápidas se pinta como mucho una vez por fotograma (la lectura numérica sí es por época)
+  let chartFrame = 0;
+  function scheduleChart(): void {
+    if (!chartFrame) {
+      chartFrame = requestAnimationFrame(() => {
+        chartFrame = 0;
+        renderChart();
+      });
+    }
+  }
 
   function renderResult(): void {
     const s = live
@@ -234,7 +254,7 @@ export function mountMlp(slot: HTMLElement): void {
     const ep = Number(epochs.input.value);
     const sd = Number(seed.input.value);
     if (!(l >= 0.00001 && l <= 1)) return "El learning rate debe estar entre 1e-5 y 1.";
-    if (!Number.isInteger(ep) || ep < 1 || ep > 100) return "Las épocas deben ser un entero entre 1 y 100.";
+    if (!Number.isInteger(ep) || ep < 1 || ep > 5000) return "Las épocas deben ser un entero entre 1 y 5000.";
     if (!Number.isInteger(sd) || sd < 0 || sd > 2147483647) return "La semilla debe ser un entero entre 0 y 2 147 483 647.";
     return { ...p, lr: l, epochs: ep, seed: sd };
   }
@@ -271,7 +291,7 @@ export function mountMlp(slot: HTMLElement): void {
             rLoss.textContent = fixed(e.train_loss, 4);
             rAcc.textContent = `${fixed(e.val_acc * 100, 2)}%`;
             rTime.textContent = seconds(e.elapsed_s);
-            renderChart();
+            scheduleChart();
           },
           onPhase: (label) => say(`${label}…`),
         },
@@ -288,6 +308,9 @@ export function mountMlp(slot: HTMLElement): void {
       abort = null;
       running = false;
       end();
+      cancelAnimationFrame(chartFrame);
+      chartFrame = 0;
+      renderChart();
       await refreshEngine();
       sync();
       renderResult();

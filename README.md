@@ -114,9 +114,9 @@ La app es un laboratorio de **4 módulos** con navegación por hash en la cabece
 
 | Endpoint (`backend/supervised_engine.py`) | Función |
 |---|---|
-| `POST /api/knn/run` | KNN exacto con `k` 1–50, `metric` (`euclidean`·`manhattan`·`cosine`), `train_size` y `test_size`. L1 usa la poda de la Fase 5 (‖x−y‖₁ ≥ ‖x−y‖₂²). Devuelve accuracy, F1 macro, tiempos, RAM y confusiones. |
-| `POST /api/knn/predict` | Trazo 28×28 → clase y los K vecinos reales (índice, etiqueta, distancia, miniatura). |
-| `POST /api/mlp/run` (SSE) | MLP 784→H→47 (ReLU, softmax, Adam en NumPy). Eventos `start`, `epoch` (`train_loss`, `val_loss`, `val_acc`, `elapsed_s`), `phase`, `done`. La validación es el 10 % retenido del pool de train; el test solo se evalúa al terminar. |
+| `POST /api/knn/run` | KNN exacto con `k` 1–300, `metric` (`euclidean`·`manhattan`·`cosine`), `train_size` y `test_size`. L1 usa la poda de la Fase 5 (‖x−y‖₁ ≥ ‖x−y‖₂²). Devuelve accuracy, F1 macro, tiempos, RAM y confusiones. |
+| `POST /api/knn/predict` | Trazo 28×28 → clase (voto con los K vecinos) y los K vecinos reales (índice, etiqueta, distancia); solo los 20 más cercanos llevan miniatura y la UI indica «Mostrando 20 de K». |
+| `POST /api/mlp/run` (SSE) | MLP 784→H→47 (ReLU, softmax, Adam en NumPy), `epochs` 1–5000 (la curva se submuestrea a 300 puntos y **Detener** aborta en el siguiente lote). Eventos `start`, `epoch` (`train_loss`, `val_loss`, `val_acc`, `elapsed_s`), `phase`, `done`. La validación es el 10 % retenido del pool de train; el test solo se evalúa al terminar. |
 | `POST /api/mlp/predict` | Trazo 28×28 → Top-5 de probabilidades softmax del MLP activo. |
 | `POST /api/kmeans/audit-live` | Pureza, ARI y NMI post-hoc de una corrida de K-Means en vivo (el motor conserva las últimas 8). El K-Means nunca vio etiquetas; aquí se usan solo después. |
 

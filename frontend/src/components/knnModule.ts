@@ -72,7 +72,7 @@ export function mountKnn(slot: HTMLElement): void {
   let timer = 0;
 
   /* ------------------------------------------------------------ FIG. 10 · corrida */
-  const k = numberField("K vecinos", { id: "knn-k", min: 1, max: 50, value: params.k, hint: "1–50" }, "field--k");
+  const k = numberField("K vecinos", { id: "knn-k", min: 1, max: 300, value: params.k, hint: "1–300" }, "field--k");
   const metricSeg = segmented<Metric>(
     "Métrica de distancia del KNN",
     METRIC_ORDER.map((m) => ({ value: m, label: METRIC_LABEL[m], html: `<span class="seg__long">${METRIC_LABEL[m]}</span><span class="seg__short">${METRICS[m].short}</span>`, title: `${METRICS[m].long}` })),
@@ -196,8 +196,8 @@ export function mountKnn(slot: HTMLElement): void {
   async function execute(): Promise<void> {
     if (running || engine().status !== "online") return;
     const kv = Number(k.input.value);
-    if (!Number.isInteger(kv) || kv < 1 || kv > 50) {
-      say("K debe ser un entero entre 1 y 50.", "error");
+    if (!Number.isInteger(kv) || kv < 1 || kv > 300) {
+      say("K debe ser un entero entre 1 y 300.", "error");
       return;
     }
     params.k = kv;
@@ -280,10 +280,11 @@ export function mountKnn(slot: HTMLElement): void {
       ),
     );
     const thumbs = decodeThumbs(p.thumbs_b64);
-    nbrsCap.textContent = `${p.k} vecinos reales de EMNIST · etiqueta y distancia`;
-    nbrs.classList.toggle("is-scroll", p.k > 12);
+    const shown = Math.min(p.thumbs_shown, p.neighbors.length);
+    nbrsCap.textContent = shown < p.k ? `Mostrando ${shown} de ${p.k} vecinos reales · etiqueta y distancia (el voto usa los ${p.k})` : `${p.k} vecinos reales de EMNIST · etiqueta y distancia`;
+    nbrs.classList.toggle("is-scroll", shown > 12);
     nbrs.replaceChildren(
-      ...p.neighbors.map((n, i) => {
+      ...p.neighbors.slice(0, shown).map((n, i) => {
         const g = glyph(thumbs, i * 784, "glyph glyph--cell");
         g.setAttribute("role", "img");
         g.setAttribute("aria-label", `Vecino ${i + 1}: ${n.name}, índice ${n.index}`);

@@ -36,7 +36,8 @@ from engine import Cancelled  # noqa: E402
 
 NPZ = ROOT / "data" / "emnist_balanced.npz"
 N_CLASSES = ba.N_CLASSES
-KNN_K_RANGE = (1, 50)
+KNN_K_RANGE = (1, 300)
+THUMBS_MAX = 20  # miniaturas devueltas por predicción (la UI no satura el DOM con K grande)
 FALLBACK_NAMES = list("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") + list("abdefghnqrt")  # EMNIST balanced
 METRIC_LABEL = ba.METRIC_LABEL
 
@@ -162,11 +163,12 @@ class SupervisedEngine:
         gidx = ind if m["tr"] is None else m["tr"][ind]
         counts = np.bincount(labels, minlength=N_CLASSES)
         votes = [{"name": self.names[c], "count": int(counts[c])} for c in np.argsort(counts)[::-1][:5] if counts[c]]
-        thumbs = np.rint(m["Xtr"][ind] * 255).astype(np.uint8)
+        shown = min(k, THUMBS_MAX)  # el voto usa los K vecinos; solo las más cercanas llevan miniatura
+        thumbs = np.rint(m["Xtr"][ind[:shown]] * 255).astype(np.uint8)
         return {"pred": pred, "pred_name": self.names[pred], "k": k, "metric": metric, "ms": ms, "votes": votes,
                 "neighbors": [{"index": int(g), "label": int(l), "name": self.names[int(l)], "dist": float(d)}
                               for g, l, d in zip(gidx, labels, dist)],
-                "thumbs_b64": base64.b64encode(thumbs.tobytes()).decode("ascii")}
+                "thumbs_shown": shown, "thumbs_b64": base64.b64encode(thumbs.tobytes()).decode("ascii")}
 
     # ============================================================ MLP
     @staticmethod
